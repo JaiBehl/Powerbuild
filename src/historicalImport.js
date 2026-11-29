@@ -16,9 +16,10 @@ export function validateHistoricalImport(value){
  return value;
 }
 export function normalizeHistoricalImport(raw){
- const value=validateHistoricalImport(raw),id=value.metadata.importId.trim(),seenSessions=new Set(),seenWeights=new Set();
+ const value=validateHistoricalImport(raw),id=value.metadata.importId.trim(),seenSessions=new Set(),seenSessionIds=new Set(),seenWeights=new Set();
  const sessions=value.sessions.map(s=>{
   const sid=String(s.id??'import:'+id+':session:'+s.date);
+  if(seenSessionIds.has(sid))throw Error('Imported workout identifiers must be unique.');seenSessionIds.add(sid);
   if(seenSessions.has(s.date))throw Error('Combine exercises into one imported session per date.');seenSessions.add(s.date);
   const seen=new Set();
   const exercises=s.exercises.map((e,i)=>{const eid=String(e.id??'import:'+id+':exercise:'+s.date+':'+key(e.name)+':'+i);if(seen.has(eid))throw Error('Imported exercise IDs must be unique within a session.');seen.add(eid);return {...e,id:eid,name:String(e.name).trim(),range:String(e.range||'Historical'),target:String(e.target||''),sets:e.sets.map(v=>({...v,weight:Number(v.weight),reps:Math.floor(Number(v.reps)),done:v.done===true}))};});
@@ -70,6 +71,8 @@ export function mergeHistoricalImport(db,raw,options={}){
   }else counts.skippedExistingWeights++;
  }
  if(remove)for(let i=weights.length-1;i>=0;i--)if(weights[i].sourceImportId===id&&!incoming.weights.some(w=>w.id===String(weights[i].id)||w.date===weights[i].date)){changes.push({date:weights[i].date,action:'Remove imported weigh-in',detail:String(weights[i].weight)});weights.splice(i,1);counts.removedWeights++;}
+ const sessionIds=new Set();
+ for(const s of sessions){if(s.id===undefined||s.id===null)continue;if(sessionIds.has(s.id))throw Error('Imported workout identifiers conflict with existing workouts. Use unique workout IDs.');sessionIds.add(s.id);}
  sessions.sort((a,b)=>a.date.localeCompare(b.date));weights.sort((a,b)=>a.date.localeCompare(b.date));
  return {db:{...db,sessions,weights},counts,changes};
 }

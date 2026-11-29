@@ -12,10 +12,10 @@ This README is the product manual and the handoff for a fresh AI development con
 | Site | [powerbuild-flexible-goals.vercel.app](https://powerbuild-flexible-goals.vercel.app) |
 | Hosting | Existing Vercel project `powerbuild-flexible-goals`, team/dashboard slug `power-build` |
 | Backend | Supabase project `zgbldcmahkokmkfqeljh`; Auth and the account-snapshot table/RPC described below |
-| Source reviewed through | `d8e1c2a` plus the duplicate workout identity validation fix in this release |
-| Release work | Backup validation rejects duplicate workout identities before replacing profile data. |
-| Date | November 19, 2026, America/Los_Angeles |
-| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/44281491325) passed regression and production smoke. The backup identity fix passed 154 local unit/integration tests and the production build. GitHub Actions runs the browser gate because the local environment could not start the Playwright server. |
+| Source reviewed through | `b89921b` plus the historical import identity fix in this release |
+| Release work | Historical imports reject duplicate or conflicting workout identities before applying data. |
+| Date | November 29, 2026, America/Los_Angeles |
+| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/44501976198) passed regression and production smoke. The import identity fix passed 156 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
 
 The source baseline identifies code actually reviewed and tested. Documentation-only or merge commits may be newer. Fetch current `main`, inspect commits since that baseline, and check open PRs before changing anything. Current source governs implemented behavior; the latest explicit user instruction governs desired behavior.
 
@@ -336,7 +336,7 @@ Import **converted historical JSON**, not a raw Notes ZIP/Markdown/PDF. The priv
 
 Historical UI limit 5,000,000 bytes; validator limits 5,000 sessions, 30,000 weights, 200 exercises/session, 300 sets/exercise. Validate real dates and finite nonnegative sets; missing IDs generate deterministic identifiers. Fractional reps floor to whole reps. Failed attempts use zero reps and never create PR estimates. Other review-flagged records should be removed during conversion; the browser cannot interpret arbitrary free text.
 
-Preview comes before applying. Default merge adds missing dates/exercises/weights, preserves existing same-name/ID exercises and same-day weights, and keeps original notes/import markers. It is repeat-safe and does not merge additional sets into an existing same-name exercise.
+Preview comes before applying. Imported workout IDs must be unique across dates, including IDs generated for records that omit them. A merge that would reuse an existing workout ID on a different date is rejected before data is applied; a matching date retains its existing workout identity. Preview failures show an error and allow a corrected file to be uploaded without changing profile data. Default merge adds missing dates/exercises/weights, preserves existing same-name/ID exercises and same-day weights, and keeps original notes/import markers. It is repeat-safe and does not merge additional sets into an existing same-name exercise.
 
 Explicit correction updates records owned by the same import ID. Optional removal cleans records missing from that batch while preserving unrelated/manual data by default. A separate older-marker opt-in allows correction of legacy sessions without per-record provenance; review it because manual edits on those dates may be affected. Untracked older missing weigh-ins remain retained. Keep import IDs stable. Corrections and notes repeat without duplication, and every application checkpoints the current profile first.
 
@@ -367,7 +367,7 @@ Explicit correction updates records owned by the same import ID. Optional remova
 | `src/SettingsTab.jsx` | Defaults, units, split, optional goals and backup/recovery controls |
 | `src/ProfileSwitcher.jsx`, `src/profiles.js` | Profile UI, keys, loading/saving and reverse-order all-profile write rollback under quota |
 | `src/cloudSync.jsx`, `src/syncMerge.js`, `src/accountSyncStorage.js` | Auth, revision syncing, three-way merge, retry, IndexedDB account recovery and snapshot validation |
-| `src/historicalImport.js`, `src/HistoricalImportPanel.jsx` | Historical validation/normalization, preview, merge/correction/removal |
+| `src/historicalImport.js`, `src/HistoricalImportPanel.jsx` | Historical validation/normalization, duplicate/conflicting workout ID rejection, safe preview errors, merge/correction/removal |
 | `src/recovery.js`, `src/RecoveryPanel.jsx`, `src/backupSafety.js` | Bounded snapshots, recovery UI, deletion detection and backup validation including duplicate workout IDs |
 | `src/CalorieSection.jsx`, `src/panelScope.js`, `src/panelState.js` | Shared mounted collapsible cards and device preference persistence |
 | `src/units.js` | Canonical lb and macro-rate conversions |
@@ -449,7 +449,7 @@ The bug audit examined active-session template matching and recovery failures, c
 
 - Strength projection is an illustrative, assumption-dependent scenario, not a validated personal prediction; sparse data, old anchors, changing technique/programs and future energy balance limit it. Experience presets are editable assumptions; phase filtering requires actual dated weight history.
 - Permanent deletion is scoped to the selected library definition and its edit history, not independent workout logs, program/application snapshots or existing backups. Recovery restoration can deliberately bring it back.
-- One session per date; saving a weigh-in replaces that date's prior measurements.
+- One session per date; saving a weigh-in replaces that date's prior measurements. Import identity guards do not repair previously stored duplicate workout IDs; retain recovery/export copies before resolving such data.
 - Earlier session exercises without a template ID keep the legacy unique-name fallback when the template row is unclaimed. Their original link intent cannot always be inferred, so existing logs are not migrated.
 - Libraries retain archived entries; edit history keeps 10 prior versions per definition/program, and the schedule application log keeps 100 plans. Limits are 500 workouts, 500 saved schedules, 10,000 exercise definitions, 200 exercises/workout and 100 sets/exercise.
 - Existing sessions without an explicit resistance mode retain external-load interpretation. Ambiguous variants need an explicit bodyweight toggle. Added-load records do not estimate effective body mass, assistance, 1RM or relative resistance.

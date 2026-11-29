@@ -12,3 +12,18 @@ test('historical preview is non-mutating and explicit corrections replace owned 
  await expect.poll(async()=> (await readDb(page)).sessions[0].exercises[0].sets[0].reps).toBe(8);
  const recoveries=await page.evaluate(()=>JSON.parse(localStorage.getItem('powerbuild-recovery-v1:profile:test')));expect(recoveries[0].data.sessions[0].exercises[0].sets[0].reps).toBe(5);
 });
+
+test('duplicate and conflicting historical workout IDs show errors without changing data, and a valid retry works',async({page})=>{
+ await seed(page);await openTab(page,'Settings & backup');const panel=card(page,'Import Apple Notes workout history');
+ const original=await readDb(page);
+ const data={format:'powerbuild-historical-import-v1',metadata:{importId:'identity-batch'},sessions:['2026-01-01','2026-01-02'].map(date=>({id:'shared-import-id',date,exercises:[{name:'Synthetic bench',sets:[{weight:100,reps:5,done:true}]}]})),weights:[]};
+ const upload=()=>panel.getByLabel('Historical JSON file',{exact:true}).setInputFiles({name:'synthetic-identities.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+ await upload();await expect(panel).toContainText('Imported workout identifiers must be unique');
+ await expect(panel.getByRole('button',{name:'Apply previewed import',exact:true})).toHaveCount(0);expect(await readDb(page)).toEqual(original);
+ data.sessions.pop();await upload();page.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'Apply previewed import',exact:true}).click();
+ await expect.poll(async()=> (await readDb(page)).sessions.length).toBe(1);const saved=await readDb(page);
+ data.sessions[0].date='2026-01-02';await upload();await expect(panel.getByRole('alert')).toContainText('conflict with existing workouts');
+ await expect(panel.getByRole('button',{name:'Apply previewed import',exact:true})).toHaveCount(0);expect(await readDb(page)).toEqual(saved);
+ data.sessions[0].id='unique-import-id';await upload();await expect(panel).toContainText('Add workout');page.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'Apply previewed import',exact:true}).click();
+ await expect.poll(async()=> (await readDb(page)).sessions.length).toBe(2);expect(new Set((await readDb(page)).sessions.map(s=>s.id)).size).toBe(2);
+});
