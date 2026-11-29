@@ -11,3 +11,19 @@ test('legacy marked sessions require explicit opt-in for correction',()=>{const 
 test('corrected import repeats without data or note duplication',()=>{const a=mergeHistoricalImport(makeDb(),archive()).db,b=mergeHistoricalImport(a,archive(10),{mode:'correct'}).db;assert.deepEqual(mergeHistoricalImport(b,archive(10),{mode:'correct'}).db,b);});
 test('real calendar dates and finite sets are validated',()=>{const a=archive();a.sessions[0].date='2026-02-30';assert.throws(()=>normalizeHistoricalImport(a));const b=archive();b.sessions[0].exercises[0].sets[0].weight='NaN';assert.throws(()=>normalizeHistoricalImport(b));});
 test('recovery snapshots are independent and storage failure blocks replacement',()=>{const values=new Map(),storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};const db=makeDb();saveRecoveryPoint('profile:test','Before import',db,storage);db.weights.push({date:'2026-01-01',weight:190});assert.equal(listRecoveryPoints('profile:test',storage)[0].data.weights.length,0);assert.throws(()=>saveRecoveryPoint('x','Test',db,{getItem:()=>null,setItem:()=>{throw Error('quota');}}),/Could not save a recovery/);});
+
+test('historical imports reject duplicate workout IDs across dates, including generated ID collisions',()=>{
+ const raw=archive();raw.sessions[0].id='shared';raw.sessions.push({...structuredClone(raw.sessions[0]),date:'2026-01-02'});
+ assert.throws(()=>normalizeHistoricalImport(raw),/workout identifiers must be unique/);
+ delete raw.sessions[0].id;raw.sessions[1].id='import:batch:session:2026-01-01';
+ assert.throws(()=>normalizeHistoricalImport(raw),/workout identifiers must be unique/);
+});
+test('historical merge rejects cross-date ID collisions without mutation but retains same-date identity and repeat safety',()=>{
+ const db=makeDb({sessions:[{id:'shared',date:'2025-12-31',notes:'Manual note',exercises:[]}]});
+ const before=structuredClone(db),raw=archive();raw.sessions[0].id='shared';
+ assert.throws(()=>mergeHistoricalImport(db,raw),/conflict with existing workouts/);assert.deepEqual(db,before);
+ raw.sessions[0].date='2025-12-31';raw.sessions[0].id='incoming-different-id';
+ const merged=mergeHistoricalImport(db,raw).db;
+ assert.equal(merged.sessions[0].id,'shared');assert.match(merged.sessions[0].notes,/Manual note/);
+ assert.deepEqual(mergeHistoricalImport(merged,raw).db,merged);
+});
