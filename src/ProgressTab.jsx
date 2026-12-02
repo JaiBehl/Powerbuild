@@ -11,7 +11,7 @@ import CalorieSection from './CalorieSection';
 import SearchableExerciseSelect from './SearchableExerciseSelect';
 import {fromDisplayWeight,toDisplayWeight,unitName} from './units';
 
-export default function ProgressTab({db,patch,date,setDate,setTab,weightEntry,setWeightEntry,history,chartLift,setChartLift,chartData,finished,latestWeight}){
+export default function ProgressTab({db,patch,date,setDate,setTab,weightEntry,setWeightEntry,history,chartLift,setChartLift,chartData,latestWeight}){
   const units=unitName(db.settings.units);
   const lastChartTap=useRef(null);
   const openChartWorkout=day=>{if(!db.sessions.some(s=>s.date===day))return;setDate(day);setTab('today');};
@@ -83,8 +83,8 @@ export default function ProgressTab({db,patch,date,setDate,setTab,weightEntry,se
   };
 
   return <>
-    <CalorieSection title="Progress overview" description="Your finished workouts, completed sets, latest bodyweight and current target." summary={finished.length+' finished · '+db.sessions.length+' logged workouts'}>
-    <div className="summary"><div className="metric"><small>FINISHED SESSIONS</small><strong>{finished.length}</strong></div><div className="metric"><small>SETS LOGGED</small><strong>{db.sessions.reduce((n,s)=>n+s.exercises.reduce((m,e)=>m+e.sets.filter(x=>x.done).length,0),0)}</strong></div><div className="metric"><small>LATEST WEIGHT</small><strong>{latestWeight?`${toDisplayWeight(latestWeight.weight,units,1)} ${units}`:'—'}</strong></div><div className="metric"><small>WEIGHT TARGET</small><strong>{toDisplayWeight(db.settings.targetWeight,units,1)} {units}</strong></div></div>
+    <CalorieSection title="Progress overview" description="Your logged workouts, completed sets, latest bodyweight and current target." summary={db.sessions.length+' logged workouts'}>
+    <div className="summary"><div className="metric"><small>LOGGED WORKOUTS</small><strong>{db.sessions.length}</strong></div><div className="metric"><small>SETS LOGGED</small><strong>{db.sessions.reduce((n,s)=>n+s.exercises.reduce((m,e)=>m+e.sets.filter(x=>x.done).length,0),0)}</strong></div><div className="metric"><small>LATEST WEIGHT</small><strong>{latestWeight?`${toDisplayWeight(latestWeight.weight,units,1)} ${units}`:'—'}</strong></div><div className="metric"><small>WEIGHT TARGET</small><strong>{toDisplayWeight(db.settings.targetWeight,units,1)} {units}</strong></div></div>
     </CalorieSection>
 
     <WeeklyReview db={db} date={date} setDate={setDate}/>

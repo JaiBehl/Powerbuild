@@ -50,3 +50,17 @@ test('bodyweight checkbox is editor-only and unsaved changes do not touch logged
  expect(db.sessions[0].exercises[0].sets[0].weight).toBe(185);
  expect(db.templates['Push A'][0][0]).toBe('Barbell bench press');
 });
+
+test('entered workouts autosave without finishing and appear in the next previous-session reference',async({page})=>{
+ await seed(page,makeDb({sessions:[makeSession('Push A','2026-10-29'),makeSession('Push A','2026-10-30')]}));
+ await page.getByLabel('Workout date').fill('2026-10-29');const ex=card(page,'Barbell bench press');
+ await expect(page.getByRole('button',{name:/Finish workout|Reopen session/})).toHaveCount(0);
+ await ex.getByLabel('Weight set 1 (lb)',{exact:true}).fill('155');
+ await ex.locator('.setrow').nth(1).getByRole('spinbutton').nth(1).fill('7');
+ await page.reload();await page.getByLabel('Workout date').fill('2026-10-29');
+ await expect(ex.getByLabel('Weight set 1 (lb)',{exact:true})).toHaveValue('155');
+ const saved=await readDb(page);expect(saved.sessions.find(s=>s.date==='2026-10-29').finished).toBe(false);
+ await page.getByLabel('Workout date').fill('2026-10-30');
+ await expect(ex.locator('.previous-performance summary')).toContainText('155 lb × 7');
+ expect((await readDb(page)).sessions.find(s=>s.date==='2026-10-30').exercises[0].sets[0].weight).toBe('');
+});

@@ -23,7 +23,7 @@ export function rollingWeightAverage(weights,asOf,days=7){
 export function weeklySummary(db,asOf){
  if(!isISODate(asOf))return null;
  const since=addCalendarDays(asOf,-6),inside=date=>date>=since&&date<=asOf;
- const sessions=db.sessions.filter(s=>s.finished&&inside(s.date)),sets=sessions.flatMap(s=>s.exercises.flatMap(e=>e.sets)).filter(s=>s.done);
+ const sessions=db.sessions.filter(s=>inside(s.date)),sets=sessions.flatMap(s=>s.exercises.flatMap(e=>e.sets)).filter(s=>s.done);
  const foodDays=db.calories.filter(d=>inside(d.date)&&Array.isArray(d.items)&&d.items.length).map(d=>sumFoods(d.items));
  const cardio=db.calories.filter(d=>inside(d.date)).flatMap(d=>d.cardio||[]);
  const weight=rollingWeightAverage(db.weights,asOf),previous=rollingWeightAverage(db.weights,addCalendarDays(asOf,-7));
