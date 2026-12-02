@@ -12,10 +12,10 @@ This README is the product manual and the handoff for a fresh AI development con
 | Site | [powerbuild-flexible-goals.vercel.app](https://powerbuild-flexible-goals.vercel.app) |
 | Hosting | Existing Vercel project `powerbuild-flexible-goals`, team/dashboard slug `power-build` |
 | Backend | Supabase project `zgbldcmahkokmkfqeljh`; Auth and the account-snapshot table/RPC described below |
-| Source reviewed through | `b89921b` plus the historical import identity fix in this release |
-| Release work | Historical imports reject duplicate or conflicting workout identities before applying data. |
-| Date | November 29, 2026, America/Los_Angeles |
-| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/44501976198) passed regression and production smoke. The import identity fix passed 156 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
+| Source reviewed through | `317d030` plus automatic workout logging in this release |
+| Release work | Workout entries save as typed without a Finish workout step; previous-session references and workout counts no longer require a finished flag. |
+| Date | December 2, 2026, America/Los_Angeles |
+| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/46250904012) passed regression and production smoke. Automatic workout logging passed 156 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
 
 The source baseline identifies code actually reviewed and tested. Documentation-only or merge commits may be newer. Fetch current `main`, inspect commits since that baseline, and check open PRs before changing anything. Current source governs implemented behavior; the latest explicit user instruction governs desired behavior.
 
@@ -83,8 +83,8 @@ Source access is still required for edits. Current workouts, foods, goals and pr
 - New unsaved exercises start at three sets, 8–12 reps, RPE 8–9; choosing a saved exercise uses its defaults. Individual set-count changes affect the session, not the future template.
 - **Reorder exercises mid-session** using the small up/down arrows in each exercise header. These work on expanded or minimized cards and save automatically. The top/bottom movement button is disabled. Completed sets and pending edits remain attached to the same exercise. The existing optional future-template checkbox extends valid linked order changes to the saved workout template, without rewriting past logs.
 - Effort targets display as RPE across Train, the workout/exercise editors and libraries, and strength records. Older numeric RIR targets and ranges are translated on display (1–2 RIR becomes RPE 8–9) and when used in new prescriptions. A prefix range at the end of a sentence, such as “Backoffs RIR 2–3.”, displays as “Backoffs RPE 7–8.” Existing set RPE values, arbitrary notes, and untouched workout snapshots retain their original data.
-- Previous finished session appears as a **compact, expandable one-line reference** above the set table. The row shows the date, workout, first completed set and number of other sets; expanding shows every recorded set and RPE. It uses movement aliases and current units, excludes the current/future dates, and never overwrites the current workout.
-- Notes save as typed. Finish/reopen changes status; delete requires confirmation and creates a recovery copy. Finishing does not manually advance the date-based rotation.
+- Previous session appears as a **compact, expandable one-line reference** above the set table. The row shows the date, workout, first valid entered set and number of other sets; expanding shows every valid entered set and RPE. No session finish or set checkmark is needed for this reference; blank/nonfinite loads and incomplete reps are excluded. It uses movement aliases and current units, excludes the current/future dates, and never overwrites the current workout.
+- Workout fields and session notes save as typed, including partially entered sets; there is no Finish workout or Reopen session button. Progress, weekly review and the split calendar count saved dated workouts automatically. Set checkmarks still control completed-set totals, external-load volume and strength records; previous-session references show valid entered sets even without checkmarks. Delete requires confirmation and a recovery copy. Logging does not manually advance the date-based rotation. Legacy `finished` values remain preserved in backups but do not gate logging or summaries.
 
 ### Split and default program
 
@@ -97,7 +97,7 @@ Cycle: **Push A → Pull A → Legs A → Push B → Pull B → Legs B**, contin
 
 **Saved splits** stores named complete program snapshots with descriptions, creation/update dates, search, copies, archive/restore and up to 10 previous versions. Loading fills the editor for review; Apply activates it. A saved program includes its referenced workout templates and prescriptions, independent of later edits. Restore workout templates is selectable when applying a saved plan; disabling it uses current templates. Restoration matches stable workout IDs, preserves workout logs and avoids overwriting unrelated name collisions. A draft containing two names for the same stable workout is rejected with guidance to choose one name or duplicate it first. The **Split application log** keeps the last 100 applied programs, each loadable for reuse. Libraries and application history are profile-scoped and included in backups/cloud snapshots. An all-profile restore returns to Train for the restored active profile; reopen Settings to export.
 
-Browse previous/current/next week, open dates in Train, see finished indicators and completed/planned counts, and preview template exercise counts.
+Browse previous/current/next week, open dates in Train, see logged indicators and completed/planned counts, and preview template exercise counts.
 
 | Workout | Default exercises and set counts |
 | --- | --- |
@@ -119,7 +119,7 @@ Exact rep/effort prescriptions live in `src/data.js`; profiles can override temp
 
 - Estimated 1RM trend points open their original workout date on double-click or double-tap, with Enter/Space keyboard access. Hover still shows the exact value; opening a date never starts or replaces a workout.
 
-- Overview of finished sessions, completed sets, latest weight and target.
+- Overview of logged workouts, completed sets, latest weight and target.
 - Optional strength goals for any exercise, with individual target weight/deadline; add/edit/remove in Settings. New profiles start with none. Eligible original-profile migrations retain the older 405/315/225-lb squat/touch-and-go bench/supported OHP goals; these are not universal defaults.
 - Set-based strength chart and separate raw-weight/seven-day-average chart. Independent 3M/6M/1Y/All controls, default 6M, measured back from the latest point in that series. If the cutoff month is shorter, the range includes its last day (for example, six months back from August 31 includes February 28 in a non-leap year). All shows the full series. Tooltips show full dates and units.
 - A completed single retains its achieved load. Predictions interpolate the Nuzzo 2024 population tables (flat barbell bench, leg press, or general). Recorded RPE 7–10 adds `10 − RPE` estimated reps in reserve, including half points; at most 10 effective reps qualify. Blank RPE is explicitly labelled as an assumption of failure. Easy/high-rep/invalid sets remain logged but do not generate predictions. The chart takes the highest qualifying value per movement/date, including done sets in unfinished sessions.
@@ -127,7 +127,7 @@ Exact rep/effort prescriptions live in `src/data.js`; profiles can override temp
 - Each absolute PR shows bodyweight for its own achievement date. Use the mean of valid same-day weigh-ins; otherwise linearly interpolate between the surrounding weigh-ins when each is within 30 calendar days, or use the nearest within 30 days. Derived bodyweights are labelled **Est. BW** with source dates/method. Only measurements through the selected records date are considered. Missing/stale measurements show **BW unavailable**; current/default/calorie weights are never substituted. Editing a weigh-in recalculates context without changing any lift, and kg display converts both loads and bodyweights from stored pounds.
 - The independently collapsible **Relative strength records** panel ranks every qualifying set by unrounded `lift / bodyweight`, separately for achieved singles, RPE-aware estimated 1RMs and each rep count. It selects its own best sets, rather than dividing the absolute PR by bodyweight. All-time and last-90-day comparisons share the movement/date controls with absolute records and the chart; ratios display to three decimals and are unit-invariant. Missing/stale bodyweights are excluded; estimated bodyweights retain their provenance. Bodyweight/assisted movements, including legacy inverted rows, are excluded because added load/assistance is not total resistance. Legacy inverted rows retain their recorded loads and absolute rep records. Compare the same movement and equipment; this simple ratio is not an allometric or competition score. Ratios/context are derived at render time, never persisted over historical logs.
 - Standard bench labels share a movement series; custom reversible aliases and same-name opt-outs are in Settings. Linking does not rewrite original logs. Charts, goals, previous-session comparisons and records use the same resolution.
-- Weekly review covers seven days ending on the selected date: finished workouts/sets/volume, average consumed calories/protein on food-log days, custom cardio, weight average and change versus the preceding week. Missing days are unknown, not zero. Multiple weigh-ins on one day are averaged before averaging days.
+- Weekly review covers seven days ending on the selected date: logged workouts, completed sets and their volume, average consumed calories/protein on food-log days, custom cardio, weight average and change versus the preceding week. Missing days are unknown, not zero. Multiple weigh-ins on one day are averaged before averaging days.
 - Workout and bodyweight history include every year, year/search filters and 30-record increments. Workout search includes date/type/exercises/notes; opening a workout shows its original date/notes.
 - Saving a valid weigh-in replaces that date's measurements. The weight must be positive and finite after conversion to pounds. Invalid entries show an error and preserve the existing measurements. Deleting removes only the selected record, with recovery available.
 
@@ -279,7 +279,7 @@ First-device migration: export backups on the device with existing data, sign in
 | `settings` | Split mode/start, starting/target weights, weight/strength deadlines, profile-wide `weightGoalEnabled` (legacy default on), units, weekdays, rotation/offset or fixed assignments; weights lb |
 | `strengthGoals` | `[{id, exercise, targetWeight, deadline}]` |
 | `exerciseAliases` | Normalized logged name → canonical display name; identity overrides permit opting out |
-| `sessions` | `[{id, date, type, workoutId?, notes, finished, exercises}]`; type/exercises remain dated snapshots |
+| `sessions` | `[{id, date, type, workoutId?, notes, finished?, exercises}]`; legacy finished flag is preserved but unused; type/exercises remain dated snapshots |
 | `exercises[]` | `{id, templateId?, libraryExerciseId?, name, range, target, kind, resistance?, sets}` plus optional import provenance; `templateId: null` marks a session-only addition, and an omitted link allows unique legacy name matching |
 | `sets[]` | `{weight, reps, rpe, done, tag}`; weight is external or added load according to exercise resistance; blank values may be `''`, entered values can be strings |
 | `weights` | `[{date, weight, id?, sourceImportId?}]`, canonical lb |
@@ -347,7 +347,7 @@ Explicit correction updates records owned by the same import ID. Optional remova
 | `index.html`, `src/main.jsx` | Entry; app state, normalization/migration, profiles, dates, exports/imports, undo and persistence orchestration |
 | `src/data.js`, `src/dates.js` | Default program/settings, session factory, estimator compatibility export, strict dates and calendar arithmetic |
 | `src/ScheduleEditor.jsx`, `src/scheduleLibrary.js` | Rotation/fixed-day editor with starting-slot preservation on removal, program snapshot library, restoration and application log; case-insensitive collision-safe snapshot restore |
-| `src/TrainTab.jsx`, `src/workoutOperations.js` | Workout UI, failed-add draft retention, backup-compatible set entry, explicit template edits, stable identity matching, unlinked session extras and preserving blank loads on bodyweight prescription edits |
+| `src/TrainTab.jsx`, `src/workoutOperations.js` | Workout UI, automatic input persistence without workout finishing, failed-add draft retention, backup-compatible set entry, explicit template edits, stable identity matching, unlinked session extras and preserving blank loads on bodyweight prescription edits |
 | `src/ExerciseLibrary.jsx`, `src/exerciseLibrary.js`, `src/libraryCore.js` | Exercise catalog/editor, migration, linked template updates, archive, revisions and shared library helpers |
 | `src/libraryDeletion.js` | Scoped permanent library deletion, typed confirmation and split reference cleanup |
 | `src/WorkoutLibrary.jsx`, `src/programLibrary.js` | Reusable workout library/editor, stable identity, rename/duplicate/archive and version restore |
@@ -356,7 +356,7 @@ Explicit correction updates records owned by the same import ID. Optional remova
 | `src/ProgressTab.jsx` | Goal summaries, charts, all-years histories and validated weigh-in entry |
 | `src/exerciseCatalog.js`, `src/ExerciseAliases.jsx` | Canonical movement resolution, shared selectors/history and alias editor |
 | `src/resistance.js`, `src/ResistanceFields.jsx` | Resistance modes, calisthenic defaults and shared bodyweight/added-load controls |
-| `src/trainingStats.js`, `src/PreviousPerformance.jsx`, `src/PersonalRecords.jsx` | Previous finished sets, absolute/relative single/estimated/rep records and historical bodyweight context |
+| `src/trainingStats.js`, `src/PreviousPerformance.jsx`, `src/PersonalRecords.jsx` | Previous entered sets without finish gating, absolute/relative single/estimated/rep records and historical bodyweight context |
 | `src/recordBodyweight.js` | Cached historical bodyweight matching, same-day averages, bounded interpolation/nearest estimates and source provenance |
 | `src/trends.js`, `src/WeeklyReview.jsx` | Calendar month cutoffs for both Progress charts, daily-weight averages and weekly training/nutrition summary |
 | `src/CalorieTracker.jsx`, `src/nutrition.js`, `src/maintenance.js` | Nutrition cards, numeric edit validation, daily snapshots/defaults, persistent automatic weight source/provenance, weekly goal pace, RMR/net-activity models and maintenance override |
@@ -503,3 +503,7 @@ The README PR check flags application/configuration/test changes without a compa
 | [#30](https://github.com/JaiBehl/Powerbuild/pull/30) | Compact previous-session reference and editor-only bodyweight toggle |
 | [#31](https://github.com/JaiBehl/Powerbuild/pull/31) | Create independent blank schedules with separate Save and Apply actions |
 | [#32](https://github.com/JaiBehl/Powerbuild/pull/32) | Bulk archive, scoped permanent deletion, chart navigation, active-session removal, dated strength scenarios and concurrent-deletion guard |
+
+## December 2 automatic logging release
+
+Removed workout-level finishing. Typed fields persist immediately, prior-session references use valid entered sets, and saved workout counts do not depend on legacy completion flags. Completed-set checkmarks retain their existing record/volume meaning. Regression coverage verifies input persistence across reload and prior-session visibility without finishing or marking sets, with blank/future entries excluded. Local unit/build passed; the full browser gate runs in GitHub Actions because local Vite startup is blocked.

@@ -7,13 +7,13 @@ import CalorieSection from './CalorieSection';
 
 export default function ScheduleTab({db,patch,setTab,setDate,viewWeek,setViewWeek,weekDates}){
   const fixed=db.settings.scheduleMode==='weekdays',rotation=fixed?Array.from({length:7},(_,i)=>db.settings.weekdayWorkouts?.[i+1]||null):programCycle(db.settings);
-  const completedInWeek=weekDates.filter(d=>db.sessions.some(s=>s.date===d&&s.finished)).length;
+  const loggedInWeek=weekDates.filter(d=>db.sessions.some(s=>s.date===d)).length;
   const plannedInWeek=weekDates.filter(d=>!!scheduledWorkout(d,db.settings)).length;
   return <>
     <ScheduleEditor {...{db,patch}}/>
     <CalorieSection title="Weekly rotation"
       description="Browse your training calendar and open any date to log or review a workout."
-      summary={completedInWeek+' / '+plannedInWeek+' planned sessions'}>
+      summary={loggedInWeek+' logged · '+plannedInWeek+' planned sessions'}>
       <div className="schedule-nav between">
         <span className="muted">{weekDates[0]} – {weekDates[6]}</span>
         <div className="actions">
@@ -29,7 +29,7 @@ export default function ScheduleTab({db,patch,setTab,setDate,viewWeek,setViewWee
           <small>{['MON','TUE','WED','THU','FRI','SAT','SUN'][i]}</small>
           <strong>{Number(d.slice(-2))}</strong>
           <span>{session?.type||planned||'Rest'}</span>
-          {session?.finished&&<em>✓ Done</em>}
+          {session&&<em>Logged</em>}
         </button>;
       })}</div>
       <p className="muted note">Completed or manually logged sessions appear on their dates. The planned rotation advances on training days even when a workout is skipped. Edit your rotation or weekday assignments above.</p>

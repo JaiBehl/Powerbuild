@@ -19,7 +19,7 @@ export default function PreviousPerformance({db,name,date,units,resistance}){
  const first=previous.sets[0];
  const remaining=previous.sets.length-1;
  return <details className="previous-performance">
-   <summary aria-label={'Previous finished session for '+name}>
+   <summary aria-label={'Previous session for '+name}>
      <span className="previous-performance-label">Previous</span>
      <span className="previous-performance-date">{shortDate(previous.date)} · {previous.type}</span>
      <strong>{setLabel(first,units)}{remaining>0?' · +'+remaining+' sets':''}</strong>

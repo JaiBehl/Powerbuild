@@ -44,6 +44,6 @@ test('weekly review combines logged-day averages and seven-day bodyweight trends
  await expect(review.locator('.metric').filter({hasText:'SEVEN-DAY WEIGHT AVERAGE'})).toContainText('182 lb');
  await expect(review.locator('.metric').filter({hasText:'AVERAGE CALORIES EATEN'})).toContainText('300');
  await expect(review.locator('.metric').filter({hasText:'AVERAGE PROTEIN'})).toContainText('20');
- await expect(review.locator('.metric').filter({hasText:'FINISHED WORKOUTS'})).toContainText('1');
+ await expect(review.locator('.metric').filter({hasText:'LOGGED WORKOUTS'})).toContainText('1');
  await review.getByLabel('Week ending',{exact:true}).fill('');await expect(page.getByRole('heading',{level:1})).toBeVisible();
 });

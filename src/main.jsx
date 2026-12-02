@@ -231,7 +231,6 @@ function App(){
   const chartLift=selectedExerciseName(selectedChartLift,db);
   const history=useMemo(()=>buildStrengthHistory(db.sessions,db.exerciseAliases),[db.sessions,db.exerciseAliases]);
   const chartData=Object.entries(history[resolveExerciseName(chartLift,db.exerciseAliases)]||{}).sort(([a],[b])=>a.localeCompare(b)).map(([d,value])=>({date:d,value}));
-  const finished=db.sessions.filter(s=>s.finished).sort((a,b)=>b.date.localeCompare(a.date));
   const latestWeight=[...db.weights].sort((a,b)=>b.date.localeCompare(a.date))[0];
 
   const safeProfileName=(activeProfile?.name||'profile').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'profile';
@@ -302,7 +301,7 @@ function App(){
       {tab==='today'&&<TrainTab {...{db,patch,date,setDate,scheduled,session,updateSession,start,showManual,setShowManual,manualType,setManualType,changeDate}}/>}
       {tab==='calendar'&&<ScheduleTab {...{db,patch,setTab,setDate,viewWeek,setViewWeek,weekDates}}/>}
       {tab==='library'&&<><WorkoutLibrary {...{db,patch}} onChooseWorkout={name=>{setManualType(name);setShowManual(true);setTab('today');}}/><ExerciseLibrary {...{db,patch}}/></>}
-      {tab==='progress'&&<ProgressTab {...{db,patch,date,setDate,setTab,weightEntry,setWeightEntry,history,chartLift,setChartLift,chartData,finished,latestWeight}}/>}
+      {tab==='progress'&&<ProgressTab {...{db,patch,date,setDate,setTab,weightEntry,setWeightEntry,history,chartLift,setChartLift,chartData,latestWeight}}/>}
       {tab==='calories'&&<CalorieTracker {...{db,patch,date,setDate,entry:calorieEntry,setEntry:setCalorieEntry}}/>}
       {tab==='settings'&&<SettingsTab {...{db,patch,patchSettings,exportJson,exportCsv,importJson,importError,cloneTemplates,importHistoricalJson,historyImportStatus}} onExportWorkspace={()=>download('powerbuild-all-profiles-backup.json',JSON.stringify(workspaceSnapshot(),null,2),'application/json')} onRestoreWorkspace={restoreWorkspace} profileId={profileState.activeProfileId} profileName={activeProfile?.name||'My profile'} cloudEnabled={!!cloud.user&&['synced','saving'].includes(cloud.status)}/>} 
       <footer>Powerbuild Tracker · Local-first workout log · Estimates are not medical or coaching guarantees.</footer>
