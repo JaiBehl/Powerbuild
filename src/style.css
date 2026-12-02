@@ -333,7 +333,7 @@
   .train-exercise-section .settable{margin-left:-6px;margin-right:-6px}
 }
 
-/* Compact previous finished set preview; full set details expand on demand. */
+/* Compact previous set preview; full set details expand on demand. */
 .previous-performance{
   min-width:0;
   margin:7px 0 9px;
@@ -489,3 +489,10 @@ main,.sidebar nav{min-width:0}.sidebar nav{max-width:100%}.records-scroll{max-wi
   .train-exercise-section .calorie-section-header-actions{margin-left:37px}
   .train-exercise-section.calorie-section-collapsed .calorie-section-header-actions{margin-left:0}
 }
+
+/* Dated exercise notes stay compact until expanded. */
+.exercise-notes{margin:6px 0;font-size:12px;color:#aebfd6}
+.exercise-notes summary{cursor:pointer}
+.exercise-notes textarea{margin-top:6px;min-height:56px;height:auto;font-size:12px}
+.previous-performance-note-preview{display:block;flex-basis:100%;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#aebfd6}
+.previous-performance-note{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;margin:6px 10px}

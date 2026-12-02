@@ -15,15 +15,17 @@ function shortDate(date){
 
 export default function PreviousPerformance({db,name,date,units,resistance}){
  const previous=previousPerformance(db,name,date,resistance);
- if(!previous||!previous.sets?.length)return null;
+ if(!previous)return null;
  const first=previous.sets[0];
  const remaining=previous.sets.length-1;
  return <details className="previous-performance">
    <summary aria-label={'Previous session for '+name}>
      <span className="previous-performance-label">Previous</span>
      <span className="previous-performance-date">{shortDate(previous.date)} · {previous.type}</span>
-     <strong>{setLabel(first,units)}{remaining>0?' · +'+remaining+' sets':''}</strong>
+     <strong>{first?setLabel(first,units):'Exercise note'}{remaining>0?' · +'+remaining+' sets':''}</strong>
+     {!!previous.notes?.length&&<span className="previous-performance-note-preview">{previous.notes.join(' · ')}</span>}
    </summary>
+   {previous.notes?.map((note,i)=><p className="previous-performance-note" key={i}>{note}</p>)}
    <p className="previous-performance-sets">{previous.sets.map(s=>setLabel(s,units)).join(' · ')}</p>
  </details>;
 }

@@ -12,10 +12,10 @@ This README is the product manual and the handoff for a fresh AI development con
 | Site | [powerbuild-flexible-goals.vercel.app](https://powerbuild-flexible-goals.vercel.app) |
 | Hosting | Existing Vercel project `powerbuild-flexible-goals`, team/dashboard slug `power-build` |
 | Backend | Supabase project `zgbldcmahkokmkfqeljh`; Auth and the account-snapshot table/RPC described below |
-| Source reviewed through | `317d030` plus automatic workout logging in this release |
-| Release work | Workout entries save as typed without a Finish workout step; previous-session references and workout counts no longer require a finished flag. |
+| Source reviewed through | `19652f3` plus compact exercise notes in this release |
+| Release work | Dated exercise notes autosave in compact controls and appear in the previous-session reference. |
 | Date | December 2, 2026, America/Los_Angeles |
-| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/46250904012) passed regression and production smoke. Automatic workout logging passed 156 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
+| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/46857792621) passed regression and production smoke. Exercise notes passed 158 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
 
 The source baseline identifies code actually reviewed and tested. Documentation-only or merge commits may be newer. Fetch current `main`, inspect commits since that baseline, and check open PRs before changing anything. Current source governs implemented behavior; the latest explicit user instruction governs desired behavior.
 
@@ -84,6 +84,7 @@ Source access is still required for edits. Current workouts, foods, goals and pr
 - **Reorder exercises mid-session** using the small up/down arrows in each exercise header. These work on expanded or minimized cards and save automatically. The top/bottom movement button is disabled. Completed sets and pending edits remain attached to the same exercise. The existing optional future-template checkbox extends valid linked order changes to the saved workout template, without rewriting past logs.
 - Effort targets display as RPE across Train, the workout/exercise editors and libraries, and strength records. Older numeric RIR targets and ranges are translated on display (1–2 RIR becomes RPE 8–9) and when used in new prescriptions. A prefix range at the end of a sentence, such as “Backoffs RIR 2–3.”, displays as “Backoffs RPE 7–8.” Existing set RPE values, arbitrary notes, and untouched workout snapshots retain their original data.
 - Previous session appears as a **compact, expandable one-line reference** above the set table. The row shows the date, workout, first valid entered set and number of other sets; expanding shows every valid entered set and RPE. No session finish or set checkmark is needed for this reference; blank/nonfinite loads and incomplete reps are excluded. It uses movement aliases and current units, excludes the current/future dates, and never overwrites the current workout.
+- **Exercise notes:** Each Train exercise has a compact, collapsible note control that saves as typed on that dated session only. The previous-session reference shows a one-line note preview; expand it for full multiline notes and entered sets. Notes-only earlier exercises can supply a reference, with the same movement-alias and resistance-mode matching. Other dates, exercises, profiles and reusable prescriptions stay independent. JSON backups/cloud/recovery retain notes; sets CSV remains a set-only export.
 - Workout fields and session notes save as typed, including partially entered sets; there is no Finish workout or Reopen session button. Progress, weekly review and the split calendar count saved dated workouts automatically. Set checkmarks still control completed-set totals, external-load volume and strength records; previous-session references show valid entered sets even without checkmarks. Delete requires confirmation and a recovery copy. Logging does not manually advance the date-based rotation. Legacy `finished` values remain preserved in backups but do not gate logging or summaries.
 
 ### Split and default program
@@ -235,7 +236,7 @@ npm run test:all
 | `node build.mjs` | Compatibility alias to the active Vite build; no longer an incomplete file copier |
 | `node scripts/production-smoke.mjs` | Read-only public HTML/bundle release check, with rollout retries |
 
-GitHub Actions runs regression tests/builds on PRs and pushes to `main`. Successful main CI then runs the production smoke check. Reports, failure screenshots and traces are retained for seven days as `browser-regression-results` artifacts. The smoke check verifies public bundle capabilities including the training libraries, split editor, bodyweight/added-load controls, calculator date, weigh-in source/date, weekly goal pace, Absolute strength records, BW percentage labels, relative strength records, historical bodyweight estimate labels, RPE-aware records and the resting-metabolism formula control; combine it with Vercel's exact-commit status when checking a deployment.
+GitHub Actions runs regression tests/builds on PRs and pushes to `main`. Successful main CI then runs the production smoke check. Reports, failure screenshots and traces are retained for seven days as `browser-regression-results` artifacts. The smoke check requires the automatic-entry-saving and exercise-note controls, and verifies public bundle capabilities including the training libraries, split editor, bodyweight/added-load controls, calculator date, weigh-in source/date, weekly goal pace, Absolute strength records, BW percentage labels, relative strength records, historical bodyweight estimate labels, RPE-aware records and the resting-metabolism formula control; combine it with Vercel's exact-commit status when checking a deployment.
 
 Browser tests use a synthetic Supabase host through the Playwright web-server environment. They exercise the real frontend/client against an isolated protocol backend, not the production database. Tests cover two devices, revision races, conflicts, offline/reload/retry, sign-out/stale responses, confirmation redirects, UI/data flows, backups and phone-width layout. Actual inbox delivery and the user's real Mac/iPhone account session are not exercised by CI.
 
@@ -280,7 +281,7 @@ First-device migration: export backups on the device with existing data, sign in
 | `strengthGoals` | `[{id, exercise, targetWeight, deadline}]` |
 | `exerciseAliases` | Normalized logged name → canonical display name; identity overrides permit opting out |
 | `sessions` | `[{id, date, type, workoutId?, notes, finished?, exercises}]`; legacy finished flag is preserved but unused; type/exercises remain dated snapshots |
-| `exercises[]` | `{id, templateId?, libraryExerciseId?, name, range, target, kind, resistance?, sets}` plus optional import provenance; `templateId: null` marks a session-only addition, and an omitted link allows unique legacy name matching |
+| `exercises[]` | `{id, templateId?, libraryExerciseId?, name, range, target, kind, resistance?, notes?, sets}` plus optional import provenance; `templateId: null` marks a session-only addition, and an omitted link allows unique legacy name matching |
 | `sets[]` | `{weight, reps, rpe, done, tag}`; weight is external or added load according to exercise resistance; blank values may be `''`, entered values can be strings |
 | `weights` | `[{date, weight, id?, sourceImportId?}]`, canonical lb |
 | `calories` | `[{date, items, cardio, plan}]` |
@@ -347,7 +348,7 @@ Explicit correction updates records owned by the same import ID. Optional remova
 | `index.html`, `src/main.jsx` | Entry; app state, normalization/migration, profiles, dates, exports/imports, undo and persistence orchestration |
 | `src/data.js`, `src/dates.js` | Default program/settings, session factory, estimator compatibility export, strict dates and calendar arithmetic |
 | `src/ScheduleEditor.jsx`, `src/scheduleLibrary.js` | Rotation/fixed-day editor with starting-slot preservation on removal, program snapshot library, restoration and application log; case-insensitive collision-safe snapshot restore |
-| `src/TrainTab.jsx`, `src/workoutOperations.js` | Workout UI, automatic input persistence without workout finishing, failed-add draft retention, backup-compatible set entry, explicit template edits, stable identity matching, unlinked session extras and preserving blank loads on bodyweight prescription edits |
+| `src/TrainTab.jsx`, `src/workoutOperations.js` | Workout UI, compact dated exercise-note controls, automatic input persistence without workout finishing, failed-add draft retention, backup-compatible set entry, explicit template edits, stable identity matching, unlinked session extras and preserving blank loads on bodyweight prescription edits |
 | `src/ExerciseLibrary.jsx`, `src/exerciseLibrary.js`, `src/libraryCore.js` | Exercise catalog/editor, migration, linked template updates, archive, revisions and shared library helpers |
 | `src/libraryDeletion.js` | Scoped permanent library deletion, typed confirmation and split reference cleanup |
 | `src/WorkoutLibrary.jsx`, `src/programLibrary.js` | Reusable workout library/editor, stable identity, rename/duplicate/archive and version restore |
@@ -356,7 +357,7 @@ Explicit correction updates records owned by the same import ID. Optional remova
 | `src/ProgressTab.jsx` | Goal summaries, charts, all-years histories and validated weigh-in entry |
 | `src/exerciseCatalog.js`, `src/ExerciseAliases.jsx` | Canonical movement resolution, shared selectors/history and alias editor |
 | `src/resistance.js`, `src/ResistanceFields.jsx` | Resistance modes, calisthenic defaults and shared bodyweight/added-load controls |
-| `src/trainingStats.js`, `src/PreviousPerformance.jsx`, `src/PersonalRecords.jsx` | Previous entered sets without finish gating, absolute/relative single/estimated/rep records and historical bodyweight context |
+| `src/trainingStats.js`, `src/PreviousPerformance.jsx`, `src/PersonalRecords.jsx` | Previous entered sets and compact dated exercise-note references, absolute/relative single/estimated/rep records and historical bodyweight context |
 | `src/recordBodyweight.js` | Cached historical bodyweight matching, same-day averages, bounded interpolation/nearest estimates and source provenance |
 | `src/trends.js`, `src/WeeklyReview.jsx` | Calendar month cutoffs for both Progress charts, daily-weight averages and weekly training/nutrition summary |
 | `src/CalorieTracker.jsx`, `src/nutrition.js`, `src/maintenance.js` | Nutrition cards, numeric edit validation, daily snapshots/defaults, persistent automatic weight source/provenance, weekly goal pace, RMR/net-activity models and maintenance override |
@@ -507,3 +508,7 @@ The README PR check flags application/configuration/test changes without a compa
 ## December 2 automatic logging release
 
 Removed workout-level finishing. Typed fields persist immediately, prior-session references use valid entered sets, and saved workout counts do not depend on legacy completion flags. Completed-set checkmarks retain their existing record/volume meaning. Regression coverage verifies input persistence across reload and prior-session visibility without finishing or marking sets, with blank/future entries excluded. Local unit/build passed; the full browser gate runs in GitHub Actions because local Vite startup is blocked.
+
+## December 2 exercise notes release
+
+Added per-exercise dated notes with automatic saving, compact collapsed controls, and one-line previews/full expanded text in the next matching previous-session reference. Notes survive reload, exercise edits/reordering, JSON backup and cloud snapshots; they never become template defaults. Unit and phone browser regressions cover note-only sessions, aliases/resistance, date/exercise isolation, multiline and long-text layout. Old backups without exercise notes remain supported; CSV keeps its set-only format. Local unit/build passed; browser verification runs in GitHub Actions because local Vite startup is blocked.

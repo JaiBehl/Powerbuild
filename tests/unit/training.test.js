@@ -8,3 +8,24 @@ const liftSession=(date,weight,reps,name='Barbell bench press')=>({date,exercise
 test('actual singles and estimated multi-rep records remain separate',()=>{const db=makeDb({sessions:[liftSession('2026-01-01',225,1),liftSession('2026-10-29',200,5,'Touch-and-go bench press'),liftSession('2026-10-30',215,1)]});const r=personalRecords(db,'Barbell bench press','2026-10-30');assert.equal(r.all.single.value,225);assert.equal(r.recent.single.value,215);assert.equal(r.all.estimated.value,227.52884357392006);assert.equal(r.all.repPRs[5].value,200);});
 test('future, failed and invalid sets never create PRs',()=>{const db=makeDb({sessions:[liftSession('2026-10-31',500,1),liftSession('2026-10-30',200,0),liftSession('2026-10-30',Infinity,5)]});assert.equal(personalRecords(db,'Barbell bench press','2026-10-30').all.count,0);});
 test('equal records retain the first achievement date',()=>{const db=makeDb({sessions:[liftSession('2026-10-29',225,1),liftSession('2026-10-01',225,1)]});assert.equal(personalRecords(db,'Barbell bench press','2026-10-30').all.single.date,'2026-10-01');});
+
+test('previous exercise notes follow movement and resistance without requiring finished sets',()=>{
+ const old=makeSession('Push B','2026-10-28'),recent=makeSession('Push A','2026-10-29'),future=makeSession('Push A','2026-10-31');
+ old.exercises.find(e=>e.name==='Touch-and-go bench press').notes='Older setup';
+ recent.exercises[0].notes='  Synthetic setup cue\nSecond line  ';future.exercises[0].notes='Future cue';
+ const db=makeDb({sessions:[old,recent,future]}),before=structuredClone(db);
+ const result=previousPerformance(db,'Touch-and-go bench press','2026-10-30','external');
+ assert.equal(result.date,'2026-10-29');assert.deepEqual(result.notes,['Synthetic setup cue\nSecond line']);assert.deepEqual(result.sets,[]);
+ assert.equal(previousPerformance(db,'Barbell bench press','2026-10-30','bodyweight'),null);
+ assert.deepEqual(db,before);
+});
+
+test('exercise notes survive session edits, reordering and validated backup round trips without entering templates',async()=>{
+ const {editSessionExercise,moveSessionExercise}=await import('../../src/workoutOperations.js');
+ const {normalizeProgram}=await import('../../src/programLibrary.js');const {validateProfileDb}=await import('../../src/backupSafety.js');
+ const s=makeSession();s.exercises[0].notes='Synthetic dated cue';
+ let db=normalizeProgram(makeDb({sessions:[s]}));const templates=structuredClone(db.templates);
+ db=editSessionExercise(db,s.id,s.exercises[0].id,{range:'4–6'});db=moveSessionExercise(db,s.id,s.exercises[0].id,1);
+ assert.equal(db.sessions[0].exercises[1].notes,'Synthetic dated cue');assert.deepEqual(db.templates,templates);
+ assert.deepEqual(validateProfileDb(JSON.parse(JSON.stringify(db))),db);
+});

@@ -64,3 +64,22 @@ test('entered workouts autosave without finishing and appear in the next previou
  await expect(ex.locator('.previous-performance summary')).toContainText('155 lb × 7');
  expect((await readDb(page)).sessions.find(s=>s.date==='2026-10-30').exercises[0].sets[0].weight).toBe('');
 });
+
+test('compact dated exercise notes autosave, stay isolated and appear in the previous reference on phone',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await seed(page,makeDb({sessions:[makeSession('Push A','2026-10-29'),makeSession('Push A','2026-10-30')]}));
+ await page.getByLabel('Workout date').fill('2026-10-29');const ex=card(page,'Barbell bench press');
+ const notes=ex.locator('details.exercise-notes');await expect(notes.locator('textarea')).toBeHidden();await notes.locator('summary').click();
+ const note='Synthetic setup cue: '+ 'longcue'.repeat(35)+'\nKeep this dated cue.';
+ await notes.getByLabel('Exercise note for Barbell bench press',{exact:true}).fill(note);
+ await page.reload();await page.getByLabel('Workout date').fill('2026-10-29');await notes.locator('summary').click();
+ await expect(notes.locator('textarea')).toHaveValue(note);
+ await page.getByLabel('Workout date').fill('2026-10-30');const previous=ex.locator('details.previous-performance');
+ await expect(previous.locator('summary')).toContainText('Synthetic setup cue:');
+ await expect(previous.locator('.previous-performance-note')).toBeHidden();await previous.locator('summary').click();
+ await expect(previous.locator('.previous-performance-note')).toHaveText(note);
+ const db=await readDb(page);expect(db.sessions.find(s=>s.date==='2026-10-30').exercises[0].notes).toBeUndefined();
+ expect(db.sessions.find(s=>s.date==='2026-10-29').exercises[1].notes).toBeUndefined();
+ expect(JSON.stringify(db.templates)).not.toContain('Synthetic setup cue');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});
