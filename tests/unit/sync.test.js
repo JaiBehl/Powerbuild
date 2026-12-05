@@ -17,3 +17,16 @@ test('concurrent new workouts on the same date require a choice instead of creat
  b.profileData.test.sessions=[{id:'device-b-workout',date:'2026-10-30',type:'Push B',exercises:[]}];
  const result=mergeCloudSnapshots(base,a,b);assert.ok(result.conflicts.length);assert.equal(result.snapshot.profileData.test.sessions.length,1);
 });
+
+test('account backups reject duplicate or missing profile identities before restoration',()=>{
+ const source=snap();
+ const duplicate=structuredClone(source);duplicate.profileState.profiles.push({id:'test',name:'Different synthetic profile'});
+ assert.equal(validCloudSnapshot(duplicate),false);
+ for(const profile of [null,{}, {id:''}, {id:'   '}]){
+  const invalid=structuredClone(source);invalid.profileState.profiles.push(profile);
+  assert.equal(validCloudSnapshot(invalid),false);
+ }
+ const two=structuredClone(source);two.profileState.profiles.push({id:'other',name:'Other'});two.profileData.other=structuredClone(two.profileData.test);
+ assert.equal(validCloudSnapshot(two),true);
+ assert.equal(validCloudSnapshot(source),true);
+});
