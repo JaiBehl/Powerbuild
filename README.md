@@ -12,10 +12,10 @@ This README is the product manual and the handoff for a fresh AI development con
 | Site | [powerbuild-flexible-goals.vercel.app](https://powerbuild-flexible-goals.vercel.app) |
 | Hosting | Existing Vercel project `powerbuild-flexible-goals`, team/dashboard slug `power-build` |
 | Backend | Supabase project `zgbldcmahkokmkfqeljh`; Auth and the account-snapshot table/RPC described below |
-| Source reviewed through | `19652f3` plus compact exercise notes in this release |
-| Release work | Dated exercise notes autosave in compact controls and appear in the previous-session reference. |
-| Date | December 2, 2026, America/Los_Angeles |
-| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/46857792621) passed regression and production smoke. Exercise notes passed 158 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
+| Source reviewed through | `384dedd` plus account profile identity validation in this release |
+| Release work | Account/all-profile backups reject duplicate or blank profile IDs before replacing device data. |
+| Date | December 5, 2026, America/Los_Angeles |
+| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/46860798914) passed regression and production smoke. Account identity validation passed 159 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
 
 The source baseline identifies code actually reviewed and tested. Documentation-only or merge commits may be newer. Fetch current `main`, inspect commits since that baseline, and check open PRs before changing anything. Current source governs implemented behavior; the latest explicit user instruction governs desired behavior.
 
@@ -78,7 +78,7 @@ Source access is still required for edits. Current workouts, foods, goals and pr
 
 - Date picker, previous/next day and Today; scheduled-workout/rest label. Date is shared with Progress and nutrition.
 - Start the scheduled workout or any active saved workout manually, including on rest days. The model is one session per date.
-- Each exercise logs weight, reps, optional RPE, done flag and Top/Backoff tag; add/remove sets. Negative and non-finite set edits are ignored so backups remain valid. Zero and blank entries still work. Previously saved negative values can be corrected in Train; they are not rewritten automatically. Overview shows completed/total sets, completed volume and finished status.
+- Each exercise logs weight, reps, optional RPE, done flag and Top/Backoff tag; add/remove sets. Negative and non-finite set edits are ignored so backups remain valid. Zero and blank entries still work. Previously saved negative values can be corrected in Train; they are not rewritten automatically. Overview shows completed/total sets, completed volume and automatic saving status.
 - Add any exercise; edit name, rep range or effort; remove an exercise. If adding fails, the name remains available for retry. By default these affect only this session. The explicit future-template checkbox also updates the matching template. Extras added to this session only stay unlinked even when their name matches a template exercise. Legacy name matching also refuses a template row already linked to another exercise in the session. Ambiguous older links are rejected instead of changing the wrong exercise.
 - New unsaved exercises start at three sets, 8–12 reps, RPE 8–9; choosing a saved exercise uses its defaults. Individual set-count changes affect the session, not the future template.
 - **Reorder exercises mid-session** using the small up/down arrows in each exercise header. These work on expanded or minimized cards and save automatically. The top/bottom movement button is disabled. Completed sets and pending edits remain attached to the same exercise. The existing optional future-template checkbox extends valid linked order changes to the saved workout template, without rewriting past logs.
@@ -157,7 +157,7 @@ Exact rep/effort prescriptions live in `src/data.js`; profiles can override temp
 - Export profile backup is the active DB as `powerbuild-<name>-backup.json`; import validates it and replaces only that profile after confirmation/checkpoint. Duplicate workout IDs are rejected because edits use those IDs to identify a workout. Older backups with omitted IDs retain their existing compatibility. CSV exports every workout set in the selected unit, not food/weight logs.
 - Structural deletions and explicit replacements/reset/import create a recovery copy first. If a recovery copy cannot be saved, replacement is blocked. Ordinary persistence failures display an error while in-memory edits remain exportable.
 - Undo last change is available after a checkpointed change while no later data change has intervened. Later changes invalidate the immediate undo rather than silently discarding newer work; saved recovery versions remain in Settings.
-- Recovery copies can be saved manually, downloaded and restored. All-profile export/import round-trips the profile list and databases; it also accepts account-copy JSON downloaded from Cloud Sync. Validate every listed profile and checkpoint the current workspace before restore.
+- Recovery copies can be saved manually, downloaded and restored. All-profile export/import round-trips the profile list and databases; it also accepts account-copy JSON downloaded from Cloud Sync. Validate every listed profile and require distinct, nonblank profile IDs before restore; duplicate IDs cannot represent independent data partitions. Null or missing profile entries are rejected as invalid backups. Checkpoint the current workspace before restore.
 - Deleting a profile checkpoints the whole workspace, allowing restoration of the profile list. Account recovery copies are also available in the Cloud Sync sidebar.
 - Recovery is device-local, bounded to up to five versions per scope with older copies pruned for storage. Clearing browser data removes those versions. Keep downloaded backups for durable recovery.
 
@@ -367,7 +367,7 @@ Explicit correction updates records owned by the same import ID. Optional remova
 | `src/CardioLog.jsx` | Dated custom cardio CRUD and finite nonnegative edit guards |
 | `src/SettingsTab.jsx` | Defaults, units, split, optional goals and backup/recovery controls |
 | `src/ProfileSwitcher.jsx`, `src/profiles.js` | Profile UI, keys, loading/saving and reverse-order all-profile write rollback under quota |
-| `src/cloudSync.jsx`, `src/syncMerge.js`, `src/accountSyncStorage.js` | Auth, revision syncing, three-way merge, retry, IndexedDB account recovery and snapshot validation |
+| `src/cloudSync.jsx`, `src/syncMerge.js`, `src/accountSyncStorage.js` | Auth, revision syncing, three-way merge, retry, IndexedDB account recovery and snapshot validation with distinct nonblank profile IDs |
 | `src/historicalImport.js`, `src/HistoricalImportPanel.jsx` | Historical validation/normalization, duplicate/conflicting workout ID rejection, safe preview errors, merge/correction/removal |
 | `src/recovery.js`, `src/RecoveryPanel.jsx`, `src/backupSafety.js` | Bounded snapshots, recovery UI, deletion detection and backup validation including duplicate workout IDs |
 | `src/CalorieSection.jsx`, `src/panelScope.js`, `src/panelState.js` | Shared mounted collapsible cards and device preference persistence |
@@ -512,3 +512,7 @@ Removed workout-level finishing. Typed fields persist immediately, prior-session
 ## December 2 exercise notes release
 
 Added per-exercise dated notes with automatic saving, compact collapsed controls, and one-line previews/full expanded text in the next matching previous-session reference. Notes survive reload, exercise edits/reordering, JSON backup and cloud snapshots; they never become template defaults. Unit and phone browser regressions cover note-only sessions, aliases/resistance, date/exercise isolation, multiline and long-text layout. Old backups without exercise notes remain supported; CSV keeps its set-only format. Local unit/build passed; browser verification runs in GitHub Actions because local Vite startup is blocked.
+
+## December 5 account identity validation fix
+
+All-profile/account snapshots previously accepted repeated profile IDs, making two profile entries refer to the same database. Validation now rejects duplicate, blank, missing or null profile identities before restoration/cloud acceptance. Valid distinct profiles and historical workout/food/note data remain unchanged; no migration or automatic repair is performed. Unit coverage checks malformed and valid multi-profile snapshots; browser coverage verifies a rejected duplicate-ID import leaves metadata and databases unchanged across reload. Local unit/build passed; the full browser gate runs in GitHub Actions because local Vite startup is blocked.

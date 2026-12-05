@@ -100,3 +100,16 @@ test('duplicate workout IDs cannot replace the current profile through backup im
  await page.reload();
  expect(await readDb(page)).toEqual(before);
 });
+
+test('duplicate profile IDs in an all-profile backup leave databases and profile metadata unchanged',async({page})=>{
+ await seed(page,makeDb({sessions:[makeSession()]}));await openTab(page,'Settings & backup');
+ const db=await readDb(page),meta=await page.evaluate(()=>JSON.parse(localStorage.getItem('powerbuild-profiles-v1')));
+ const incoming={profileState:{...meta,profiles:[...meta.profiles,{...meta.profiles[0],name:'Duplicate synthetic identity'}]},profileData:{test:db}};
+ const panel=card(page,'Recovery copies');page.once('dialog',d=>d.accept());
+ await panel.getByLabel('All-profile backup JSON',{exact:true}).setInputFiles({name:'synthetic-duplicate-profiles.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(incoming))});
+ await expect(panel).toContainText('Invalid all-profile backup. Existing profiles were left unchanged.');
+ expect(await readDb(page)).toEqual(db);
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('powerbuild-profiles-v1')))).toEqual(meta);
+ await page.reload();expect(await readDb(page)).toEqual(db);
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('powerbuild-profiles-v1')))).toEqual(meta);
+});
