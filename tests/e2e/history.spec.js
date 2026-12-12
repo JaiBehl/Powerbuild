@@ -1,5 +1,17 @@
 import {test,expect} from '@playwright/test';
 import {seed,openTab,card,readDb} from '../fixtures.js';
+test('invalid historical RPE leaves the profile intact and a corrected upload can be applied',async({page})=>{
+ await seed(page);await openTab(page,'Settings & backup');const panel=card(page,'Import Apple Notes workout history'),original=await readDb(page);
+ const data={format:'powerbuild-historical-import-v1',metadata:{importId:'synthetic-rpe'},sessions:[{date:'2026-01-01',exercises:[{name:'Synthetic press',sets:[{weight:100,reps:5,rpe:'invalid',done:true}]}]}],weights:[]};
+ const upload=()=>panel.getByLabel('Historical JSON file',{exact:true}).setInputFiles({name:'synthetic-rpe.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+ await upload();await expect(panel).toContainText('Imported set RPE must be a nonnegative finite number or blank');
+ await expect(panel.getByRole('button',{name:'Apply previewed import',exact:true})).toHaveCount(0);expect(await readDb(page)).toEqual(original);
+ await page.reload();expect(await readDb(page)).toEqual(original);await openTab(page,'Settings & backup');
+ data.sessions[0].exercises[0].sets[0].rpe=8.5;await upload();await expect(panel).toContainText('Add workout');
+ page.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'Apply previewed import',exact:true}).click();
+ await expect.poll(async()=> (await readDb(page)).sessions[0]?.exercises[0].sets[0].rpe).toBe(8.5);
+ await page.reload();expect((await readDb(page)).sessions[0].exercises[0].sets[0].rpe).toBe(8.5);
+});
 test('historical preview is non-mutating and explicit corrections replace owned sets',async({page})=>{
  await seed(page);await openTab(page,'Settings & backup');const panel=card(page,'Import Apple Notes workout history');
  const data={format:'powerbuild-historical-import-v1',metadata:{importId:'ui-batch'},sessions:[{id:'history',date:'2026-01-01',finished:true,exercises:[{id:'bench',name:'Bench',sets:[{weight:100,reps:5.9,done:true}]}]}],weights:[]};

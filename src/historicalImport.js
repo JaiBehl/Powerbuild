@@ -9,7 +9,11 @@ export function validateHistoricalImport(value){
   if(!isISODate(s?.date)||!Array.isArray(s.exercises)||s.exercises.length>200)throw Error('An imported workout contains an invalid date or exercise structure.');
   for(const e of s.exercises){
    if(!String(e?.name||'').trim()||!Array.isArray(e.sets)||e.sets.length>300)throw Error('An imported exercise is invalid.');
-   for(const v of e.sets)if(!v||!Number.isFinite(Number(v.weight))||Number(v.weight)<0||!Number.isFinite(Number(v.reps))||Number(v.reps)<0)throw Error('Imported set weights and reps must be nonnegative finite numbers.');
+   for(const v of e.sets){
+    if(!v||!Number.isFinite(Number(v.weight))||Number(v.weight)<0||!Number.isFinite(Number(v.reps))||Number(v.reps)<0)throw Error('Imported set weights and reps must be nonnegative finite numbers.');
+    // Match profile backup validation before previewing or applying a batch.
+    if(v.rpe!==''&&v.rpe!==undefined&&v.rpe!==null&&(!['number','string'].includes(typeof v.rpe)||!Number.isFinite(Number(v.rpe))||Number(v.rpe)<0))throw Error('Imported set RPE must be a nonnegative finite number or blank.');
+   }
   }
  }
  for(const w of value.weights)if(!isISODate(w?.date)||!Number.isFinite(Number(w.weight))||Number(w.weight)<=0||Number(w.weight)>1000)throw Error('An imported bodyweight entry is invalid.');
