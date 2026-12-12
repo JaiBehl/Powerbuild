@@ -2,6 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {makeDb} from '../fixtures.js';
 import {mergeHistoricalImport,normalizeHistoricalImport} from '../../src/historicalImport.js';
 import {saveRecoveryPoint,listRecoveryPoints} from '../../src/recovery.js';
+import {validateProfileDb} from '../../src/backupSafety.js';
 const archive=(reps=5)=>({format:'powerbuild-historical-import-v1',metadata:{importId:'batch'},sessions:[{date:'2026-01-01',notes:'Source',exercises:[{name:'Bench',sets:[{weight:100,reps,done:true}]}]}],weights:[{date:'2026-01-01',weight:180}]});
 test('missing IDs become stable and fractional reps floor without mutating source',()=>{const raw=archive(5.9),a=normalizeHistoricalImport(raw);assert.equal(a.sessions[0].exercises[0].sets[0].reps,5);assert.equal(raw.sessions[0].exercises[0].sets[0].reps,5.9);assert.deepEqual(normalizeHistoricalImport(raw),a);});
 test('correction updates owned sets while plain merge keeps them',()=>{const db=mergeHistoricalImport(makeDb(),archive()).db;assert.equal(mergeHistoricalImport(db,archive(8)).db.sessions[0].exercises[0].sets[0].reps,5);assert.equal(mergeHistoricalImport(db,archive(8),{mode:'correct'}).db.sessions[0].exercises[0].sets[0].reps,8);});
@@ -10,6 +11,19 @@ test('unowned same-name data and unrelated batches are never corrected by defaul
 test('legacy marked sessions require explicit opt-in for correction',()=>{const db=makeDb({sessions:[{id:'old',date:'2026-01-01',notes:'[Apple Notes import: batch / 2026-01-01]',exercises:[{id:'x',name:'Bench',sets:[{weight:50,reps:4}]}]}]});assert.equal(mergeHistoricalImport(db,archive(10),{mode:'correct',includeLegacy:true}).db.sessions[0].exercises[0].sets[0].reps,10);});
 test('corrected import repeats without data or note duplication',()=>{const a=mergeHistoricalImport(makeDb(),archive()).db,b=mergeHistoricalImport(a,archive(10),{mode:'correct'}).db;assert.deepEqual(mergeHistoricalImport(b,archive(10),{mode:'correct'}).db,b);});
 test('real calendar dates and finite sets are validated',()=>{const a=archive();a.sessions[0].date='2026-02-30';assert.throws(()=>normalizeHistoricalImport(a));const b=archive();b.sessions[0].exercises[0].sets[0].weight='NaN';assert.throws(()=>normalizeHistoricalImport(b));});
+test('historical RPE cannot create a profile that fails backup validation',()=>{
+ for(const rpe of [-1,Infinity,'Infinity','invalid',true,{},[]]){
+  const raw=archive();raw.sessions[0].exercises[0].sets[0].rpe=rpe;const before=structuredClone(raw),db=makeDb();
+  assert.throws(()=>mergeHistoricalImport(db,raw),/Imported set RPE/);
+  assert.deepEqual(raw,before);assert.deepEqual(db,makeDb());
+ }
+ for(const rpe of [undefined,null,'',0,8.5,'9.5',11]){
+  const raw=archive();raw.sessions[0].exercises[0].sets[0].rpe=rpe;
+  const db=mergeHistoricalImport(makeDb(),raw).db;
+  assert.equal(db.sessions[0].exercises[0].sets[0].rpe,rpe);
+  assert.doesNotThrow(()=>validateProfileDb(JSON.parse(JSON.stringify(db))));
+ }
+});
 test('recovery snapshots are independent and storage failure blocks replacement',()=>{const values=new Map(),storage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};const db=makeDb();saveRecoveryPoint('profile:test','Before import',db,storage);db.weights.push({date:'2026-01-01',weight:190});assert.equal(listRecoveryPoints('profile:test',storage)[0].data.weights.length,0);assert.throws(()=>saveRecoveryPoint('x','Test',db,{getItem:()=>null,setItem:()=>{throw Error('quota');}}),/Could not save a recovery/);});
 
 test('historical imports reject duplicate workout IDs across dates, including generated ID collisions',()=>{
