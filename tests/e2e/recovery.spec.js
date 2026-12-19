@@ -1,4 +1,78 @@
 import {test,expect} from '@playwright/test';import {seed,makeDb,makeSession,readDb,card,DAY,openTab} from '../fixtures.js';
+
+async function seedBackupProfiles(page){
+ await seed(page,makeDb({sessions:[makeSession('Push A')]}));
+ await page.evaluate(other=>{
+  const key='powerbuild-profiles-v1';
+  const meta=JSON.parse(localStorage.getItem(key));
+  meta.profiles.push({id:'other',name:'Other profile',createdAt:'2026-01-01'});
+  localStorage.setItem('powerbuild-tracker-v1:profile:other',JSON.stringify(other));
+  localStorage.setItem(key,JSON.stringify(meta));
+ },makeDb({sessions:[makeSession('Pull A')]}));
+ await page.reload();
+ await openTab(page,'Settings & backup');
+}
+
+async function switchDuringBackupRead(page,input,data){
+ await page.evaluate(()=>{
+  const read=File.prototype.text;
+  File.prototype.text=function(){
+   File.prototype.text=read;
+   return new Promise(resolve=>{
+    window.finishBackupRead=()=>resolve(read.call(this));
+   });
+  };
+ });
+ await input.setInputFiles({name:'synthetic-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+ await expect.poll(()=>page.evaluate(()=>typeof window.finishBackupRead)).toBe('function');
+ await page.locator('.profile-current').click();
+ await page.getByRole('button',{name:'Other profile',exact:true}).click();
+ await expect(page.locator('.profile-current')).toContainText('Other profile');
+}
+
+test('a profile backup is cancelled if the active profile changes during the file read',async({page})=>{
+ await seedBackupProfiles(page);
+ const panel=card(page,'Backups & exports');
+ const replacement=makeDb({sessions:[makeSession('Legs A')]});
+ await switchDuringBackupRead(page,panel.locator('input[type=file]'),replacement);
+ const before=await page.evaluate(()=>['test','other'].map(id=>localStorage.getItem('powerbuild-tracker-v1:profile:'+id)));
+ const confirmations=[];
+ const recordConfirmation=dialog=>{confirmations.push(dialog.message());return dialog.accept();};
+ page.on('dialog',recordConfirmation);
+ await page.evaluate(()=>{window.finishBackupRead();});
+ await openTab(page,'Settings & backup');
+ await expect(panel).toContainText('The active profile changed while reading the backup.');
+ expect(confirmations).toEqual([]);
+ page.off('dialog',recordConfirmation);
+ expect(await page.evaluate(()=>['test','other'].map(id=>localStorage.getItem('powerbuild-tracker-v1:profile:'+id)))).toEqual(before);
+ expect(await page.evaluate(()=>localStorage.getItem('powerbuild-recovery-v1:profile:test'))).toBeNull();
+
+ page.once('dialog',dialog=>dialog.accept());
+ await panel.locator('input[type=file]').setInputFiles({name:'synthetic-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(replacement))});
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('powerbuild-tracker-v1:profile:other')).sessions[0].type)).toBe('Legs A');
+ expect((await readDb(page)).sessions[0].type).toBe('Push A');
+});
+
+test('all-profile backup recovery uses the current workspace after a switch during the file read',async({page})=>{
+ await seedBackupProfiles(page);
+ const incoming=await page.evaluate(()=>({
+  profileState:JSON.parse(localStorage.getItem('powerbuild-profiles-v1')),
+  profileData:Object.fromEntries(['test','other'].map(id=>[id,JSON.parse(localStorage.getItem('powerbuild-tracker-v1:profile:'+id))])),
+ }));
+ incoming.profileData.test.sessions[0].notes='Synthetic restored note';
+ await switchDuringBackupRead(page,card(page,'Recovery copies').getByLabel('All-profile backup JSON',{exact:true}),incoming);
+ const before=await page.evaluate(()=>({
+  profileState:JSON.parse(localStorage.getItem('powerbuild-profiles-v1')),
+  profileData:Object.fromEntries(['test','other'].map(id=>[id,JSON.parse(localStorage.getItem('powerbuild-tracker-v1:profile:'+id))])),
+ }));
+ expect(before.profileState.activeProfileId).toBe('other');
+ page.once('dialog',dialog=>dialog.accept());
+ await page.evaluate(()=>{window.finishBackupRead();});
+ await expect.poll(async()=> (await readDb(page)).sessions[0].notes).toBe('Synthetic restored note');
+ const recovery=await page.evaluate(()=>JSON.parse(localStorage.getItem('powerbuild-recovery-v1:workspace'))[0].data);
+ expect(recovery).toEqual(before);
+});
+
 test('workout deletion can be undone and recovery copies remain after reload',async({page})=>{
  await seed(page,makeDb({sessions:[makeSession()]}));await page.getByLabel('Workout date').fill(DAY);page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Delete workout',exact:true}).click();await expect.poll(async()=> (await readDb(page)).sessions.length).toBe(0);
  await page.getByRole('button',{name:'Undo last change',exact:true}).click();await expect.poll(async()=> (await readDb(page)).sessions.length).toBe(1);
