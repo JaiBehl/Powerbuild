@@ -12,10 +12,10 @@ This README is the product manual and the handoff for a fresh AI development con
 | Site | [powerbuild-flexible-goals.vercel.app](https://powerbuild-flexible-goals.vercel.app) |
 | Hosting | Existing Vercel project `powerbuild-flexible-goals`, team/dashboard slug `power-build` |
 | Backend | Supabase project `zgbldcmahkokmkfqeljh`; Auth and the account-snapshot table/RPC described below |
-| Source reviewed through | `02760f1` plus historical-import RPE validation in this release |
-| Release work | Historical imports reject malformed RPE before preview/application so new imports cannot invalidate profile backups through that field. |
-| Date | December 12, 2026, America/Los_Angeles |
-| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/47507994993) passed regression and production smoke. Import RPE validation passed 160 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
+| Source reviewed through | `5efb844` plus backup profile isolation in this release |
+| Release work | Profile backup imports cancel if the active profile changes during the file read. All-profile imports checkpoint the current workspace after the read, including any profile switch. |
+| Date | December 19, 2026, America/Los_Angeles |
+| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/48961250987) passed regression and production smoke. The backup fix passed 160 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
 
 The source baseline identifies code actually reviewed and tested. Documentation-only or merge commits may be newer. Fetch current `main`, inspect commits since that baseline, and check open PRs before changing anything. Current source governs implemented behavior; the latest explicit user instruction governs desired behavior.
 
@@ -154,10 +154,10 @@ Exact rep/effort prescriptions live in `src/data.js`; profiles can override temp
 
 - Sidebar profile create/switch/rename; names are nonblank and case-insensitively unique. Only inactive profiles can be deleted, and the last profile cannot be deleted. New profiles have separate empty logs/goals/saved programs and seed their own workout/exercise libraries from cloned templates.
 - Profiles are local data partitions, not separate password-protected accounts. When signed in, all profiles sync to that account. Sign-out keeps local caches.
-- Export profile backup is the active DB as `powerbuild-<name>-backup.json`; import validates it and replaces only that profile after confirmation/checkpoint. Duplicate workout IDs are rejected because edits use those IDs to identify a workout. Older backups with omitted IDs retain their existing compatibility. CSV exports every workout set in the selected unit, not food/weight logs.
+- Export profile backup is the active DB as `powerbuild-<name>-backup.json`; import validates it and replaces only that profile after confirmation and a recovery copy. If the active profile changes during the read, the import stops before confirmation. Select the file again in the intended profile. Duplicate workout IDs are rejected because edits use those IDs to identify a workout. Older backups with omitted IDs retain their existing compatibility. CSV exports every workout set in the selected unit, not food/weight logs.
 - Structural deletions and explicit replacements/reset/import create a recovery copy first. If a recovery copy cannot be saved, replacement is blocked. Ordinary persistence failures display an error while in-memory edits remain exportable.
 - Undo last change is available after a checkpointed change while no later data change has intervened. Later changes invalidate the immediate undo rather than silently discarding newer work; saved recovery versions remain in Settings.
-- Recovery copies can be saved manually, downloaded and restored. All-profile export/import round-trips the profile list and databases; it also accepts account-copy JSON downloaded from Cloud Sync. Validate every listed profile and require distinct, nonblank profile IDs before restore; duplicate IDs cannot represent independent data partitions. Null or missing profile entries are rejected as invalid backups. Checkpoint the current workspace before restore.
+- Recovery copies can be saved manually, downloaded and restored. All-profile export/import round-trips the profile list and databases; it also accepts account-copy JSON downloaded from Cloud Sync. Validate every listed profile and require distinct, nonblank profile IDs before restore; duplicate IDs cannot represent independent data partitions. Null or missing profile entries are rejected as invalid backups. All-profile restore checkpoints the workspace as it exists when the restore is confirmed, even if the selected profile changed during the file read.
 - Deleting a profile checkpoints the whole workspace, allowing restoration of the profile list. Account recovery copies are also available in the Cloud Sync sidebar.
 - Recovery is device-local, bounded to up to five versions per scope with older copies pruned for storage. Clearing browser data removes those versions. Keep downloaded backups for durable recovery.
 
@@ -347,7 +347,7 @@ Explicit correction updates records owned by the same import ID. Optional remova
 
 | File | Responsibility |
 | --- | --- |
-| `index.html`, `src/main.jsx` | Entry; app state, normalization/migration, profiles, dates, exports/imports, undo and persistence orchestration |
+| `index.html`, `src/main.jsx` | Entry, app state, normalization/migration, profiles, dates, profile-aware exports and imports, current workspace checkpoints, undo and persistence |
 | `src/data.js`, `src/dates.js` | Default program/settings, session factory, estimator compatibility export, strict dates and calendar arithmetic |
 | `src/ScheduleEditor.jsx`, `src/scheduleLibrary.js` | Rotation/fixed-day editor with starting-slot preservation on removal, program snapshot library, restoration and application log; case-insensitive collision-safe snapshot restore |
 | `src/TrainTab.jsx`, `src/workoutOperations.js` | Workout UI, compact dated exercise-note controls, automatic input persistence without workout finishing, failed-add draft retention, backup-compatible set entry, explicit template edits, stable identity matching, unlinked session extras and preserving blank loads on bodyweight prescription edits |
@@ -449,6 +449,8 @@ All requested changes and an independent bug audit passed the full regression/bu
 The bug audit examined active-session template matching and recovery failures, catalog reseeding after deletion, current schedule reference integrity, stale editor behavior under cloud refresh, and strength date/unit/resistance boundaries. Confirmed fixes are recorded above; no speculative redesign was performed. The cloud scenario uses the isolated synthetic backend and performs no production database/auth operation. Dependency versions, schema, auth and hosting configuration are unchanged. Local unit/build checks and complete GitHub Chromium gates passed; the workspace lacks a local browser. Production verification is checked separately after merge, not inferred from PR preview success. No real Notes/email/account data is in the public code or fixtures.
 
 ## Remaining boundaries
+
+- Backup profile isolation applies when reading and applying a backup on the current device. Previously created recovery copies retain the data they originally captured.
 
 - Strength projection is an illustrative, assumption-dependent scenario, not a validated personal prediction; sparse data, old anchors, changing technique/programs and future energy balance limit it. Experience presets are editable assumptions; phase filtering requires actual dated weight history.
 - Permanent deletion is scoped to the selected library definition and its edit history, not independent workout logs, program/application snapshots or existing backups. Recovery restoration can deliberately bring it back.

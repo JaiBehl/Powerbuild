@@ -106,7 +106,13 @@ function download(filename,content,type){
 const initialProfileState=ensureProfiles(loadLegacy,freshDb);
 
 function App(){
-  const [profileState,setProfileState]=useState(()=>initialProfileState);
+  const [profileState,commitProfileState]=useState(()=>initialProfileState);
+  const profileStateRef=useRef(profileState);
+  const setProfileState=change=>{
+    const next=typeof change==='function'?change(profileStateRef.current):change;
+    profileStateRef.current=next;
+    commitProfileState(next);
+  };
   const [db,setDb]=useState(()=>normalizeDb(loadProfileDb(initialProfileState.activeProfileId,freshDb),{migrateLegacyGoals:initialProfileState.activeProfileId==='primary'}));
   const dbRef=useRef(db);dbRef.current=db;
   const [storageError,setStorageError]=useState('');
@@ -148,7 +154,13 @@ function App(){
       dbRef.current=next;setDb(next);return true;
     }catch(e){setStorageError(e.message);return false;}
   };
-  const workspaceSnapshot=()=>({profileState,profileData:Object.fromEntries(profileState.profiles.map(p=>[p.id,p.id===profileState.activeProfileId?dbRef.current:loadProfileDb(p.id,freshDb)]))});
+  const workspaceSnapshot=()=>{
+    const meta=profileStateRef.current;
+    const profileData=Object.fromEntries(meta.profiles.map(p=>[
+      p.id,p.id===meta.activeProfileId?dbRef.current:loadProfileDb(p.id,freshDb),
+    ]));
+    return {profileState:meta,profileData};
+  };
   const restoreWorkspace=point=>{if(!validCloudSnapshot(point?.data))throw Error('Invalid all-profile backup. Existing profiles were left unchanged.');Object.values(point.data.profileData).forEach(validateProfileDb);saveRecoveryPoint('workspace','Before all-profile restore',workspaceSnapshot());applyCloudSnapshot(point.data);};
   const undo=()=>{
     try{
@@ -183,6 +195,7 @@ function App(){
     if(id===profileState.activeProfileId||!profileState.profiles.some(p=>p.id===id))return;
     try{saveProfileDb(profileState.activeProfileId,db);}catch(e){setStorageError('Could not switch profiles: '+e.message);return;}
     const next=normalizeDb(loadProfileDb(id,freshDb),{migrateLegacyGoals:id==='primary'});
+    dbRef.current=next;
     setDb(next);
     setProfileState(p=>({...p,activeProfileId:id}));
     resetProfileUi();
@@ -200,6 +213,7 @@ function App(){
     const next=freshDb();
     try{saveProfileDb(id,next);}catch(e){setStorageError(e.message);return false;}
     setProfileState(p=>({profiles:[...p.profiles,{id,name:clean,createdAt:new Date().toISOString()}],activeProfileId:id}));
+    dbRef.current=next;
     setDb(next);
     resetProfileUi();
     return true;
@@ -242,15 +256,20 @@ function App(){
     download(`powerbuild-${safeProfileName}-sets.csv`,rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'),'text/csv');
   };
   async function importJson(ev){
+    const targetProfileId=profileState.activeProfileId;
     try{
       const file=ev.target.files?.[0];if(!file)return;
       if(file.size>5000000)throw Error('Backup exceeds the 5 MB import limit.');
-      const x=validateProfileDb(JSON.parse(await file.text()));
+      const content=await file.text();
+      if(profileStateRef.current.activeProfileId!==targetProfileId){
+        throw Error('The active profile changed while reading the backup. Select the file again in the intended profile.');
+      }
+      const x=validateProfileDb(JSON.parse(content));
       if(!confirm(`Replace ${activeProfile?.name||'this profile'}'s current data with this backup? Export its existing data first if you want to keep it.`))return;
       if(!patch(()=>normalizeDb(x),{checkpoint:'Before profile backup import'}))throw Error('Import blocked because a recovery copy could not be saved.');
       setImportError('');
     }catch(e){setImportError(e.message)}
-    ev.target.value='';
+    finally{ev.target.value='';}
   }
 
   async function importHistoricalJson(ev){
