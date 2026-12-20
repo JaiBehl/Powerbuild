@@ -57,3 +57,44 @@ test('removing other rotation slots preserves the starting workout',async({page}
  await remove(1);
  await expect(start).toHaveValue('0');
 });
+
+test('clearing the Settings rotation date keeps the active split and backup valid',async({page})=>{
+ const {validateProfileDb}=await import('../../src/backupSafety.js');
+ const startDate='2026-11-02',workoutDate='2026-11-09';
+ const db=makeDb({sessions:[makeSession()]});
+ Object.assign(db.settings,{
+  scheduleMode:'rotation',startDate,schedule:[1],
+  workoutCycle:['Push A','Pull A'],cycleOffset:0,weekdayWorkouts:{},
+ });
+ await seed(page,db);
+ await openTab(page,'Settings & backup');
+ const dateInput=page.getByLabel('Rotation start date');
+ await dateInput.fill('');
+ await expect(page.getByRole('alert')).toHaveText('Choose a valid rotation start date.');
+ await expect(dateInput).toHaveValue(startDate);
+ expect(validateProfileDb(await readDb(page)).settings.startDate).toBe(startDate);
+ await openTab(page,'Train');
+ await page.getByLabel('Workout date').fill(workoutDate);
+ await expect(page.getByRole('button',{name:'Start Pull A',exact:true})).toBeVisible();
+
+ await openTab(page,'Settings & backup');
+ await dateInput.fill('');
+ await dateInput.fill(workoutDate);
+ await expect(page.getByRole('alert')).toHaveCount(0);
+ await expect.poll(async()=> (await readDb(page)).settings.startDate).toBe(workoutDate);
+ await page.reload();
+ await openTab(page,'Settings & backup');
+ await expect(dateInput).toHaveValue(workoutDate);
+ const [download]=await Promise.all([
+  page.waitForEvent('download'),
+  page.getByRole('button',{name:'Export profile backup',exact:true}).click(),
+ ]);
+ const {readFile}=await import('node:fs/promises');
+ const restored=validateProfileDb(JSON.parse(await readFile(await download.path(),'utf8')));
+ expect(restored.settings.startDate).toBe(workoutDate);
+ expect(restored.sessions[0].exercises).toEqual(db.sessions[0].exercises);
+
+ await openTab(page,'Train');
+ await page.getByLabel('Workout date').fill(workoutDate);
+ await expect(page.getByRole('button',{name:'Start Push A',exact:true})).toBeVisible();
+});

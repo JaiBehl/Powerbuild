@@ -12,10 +12,10 @@ This README is the product manual and the handoff for a fresh AI development con
 | Site | [powerbuild-flexible-goals.vercel.app](https://powerbuild-flexible-goals.vercel.app) |
 | Hosting | Existing Vercel project `powerbuild-flexible-goals`, team/dashboard slug `power-build` |
 | Backend | Supabase project `zgbldcmahkokmkfqeljh`; Auth and the account-snapshot table/RPC described below |
-| Source reviewed through | `5efb844` plus backup profile isolation in this release |
-| Release work | Profile backup imports cancel if the active profile changes during the file read. All-profile imports checkpoint the current workspace after the read, including any profile switch. |
-| Date | December 19, 2026, America/Los_Angeles |
-| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/48961250987) passed regression and production smoke. The backup fix passed 160 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
+| Source reviewed through | `ffb1463` plus Settings rotation-date validation in this release |
+| Release work | Settings preserves the saved rotation start date when an edit is blank or invalid, keeping the active split and new exports valid. |
+| Date | December 20, 2026, America/Los_Angeles |
+| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/50474453112) passed regression and production smoke. The rotation-date fix passed 160 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
 
 The source baseline identifies code actually reviewed and tested. Documentation-only or merge commits may be newer. Fetch current `main`, inspect commits since that baseline, and check open PRs before changing anything. Current source governs implemented behavior; the latest explicit user instruction governs desired behavior.
 
@@ -93,6 +93,8 @@ Restoring a saved split matches current workouts by stable identity. When a miss
 
 
 Cycle: **Push A → Pull A → Legs A → Push B → Pull B → Legs B**, continuing across weeks. Fresh weekdays are Monday/Tuesday/Wednesday/Friday/Saturday. Split edits weekdays, start date, starting slot and the complete rotation. Settings also retains the rotation weekday/offset controls. Planned rotation advances on scheduled dates even if a workout is skipped. Dates before the start have no plan. Calendar arithmetic is date-only and timezone/DST independent.
+
+In **Settings & backup → Units, goals & split**, a valid rotation start date saves immediately. Clearing the field or entering an invalid date shows an error and keeps the last saved value.
 
 **Create new split** appears above the collapsible Split editor. It opens an entirely blank draft (today as start date, zero selected training weekdays, one Rest rotation slot, empty name and description), rather than copying the currently active split. The editor opens even if it was previously minimized. Fill the rotation slots or switch to fixed Monday–Sunday assignments, name the split and select **Save entire split** to add a separate saved plan without changing active planning or workout history. Only **Apply split** activates it. **Load active split** replaces the unsaved editor draft with the active plan. The editor also supports repeating rotations (reorder/add/remove slots, repeat workouts, explicit Rest slots, selected training weekdays) and fixed weekday assignments. Rotation slots have explicit accessible labels, including on phones. Removing another slot keeps the selected starting slot, adjusting its position when necessary. Removing the starting slot selects the first remaining slot. Apply saves a recovery copy first.
 
@@ -367,7 +369,7 @@ Explicit correction updates records owned by the same import ID. Optional remova
 | `src/strengthEstimation.js` | Shared exercise-specific population tables, RPE/RIR adjustment, prediction gates, bodyweight movement detection and achievement distinction |
 | `src/FoodLog.jsx`, `src/SavedFoods.jsx`, `src/ServingPicker.jsx`, `src/foodLibrary.js` | Foods, reusable templates, portions, guarded draft loading and validation of calculated totals |
 | `src/CardioLog.jsx` | Dated custom cardio CRUD and finite nonnegative edit guards |
-| `src/SettingsTab.jsx` | Defaults, units, split, optional goals and backup/recovery controls |
+| `src/SettingsTab.jsx` | Defaults, units, split start-date validation, optional goals and backup/recovery controls |
 | `src/ProfileSwitcher.jsx`, `src/profiles.js` | Profile UI, keys, loading/saving and reverse-order all-profile write rollback under quota |
 | `src/cloudSync.jsx`, `src/syncMerge.js`, `src/accountSyncStorage.js` | Auth, revision syncing, three-way merge, retry, IndexedDB account recovery and snapshot validation with distinct nonblank profile IDs |
 | `src/historicalImport.js`, `src/HistoricalImportPanel.jsx` | Historical validation/normalization, backup-compatible optional RPE and workout ID guards, safe preview errors, merge/correction/removal |
@@ -449,6 +451,8 @@ All requested changes and an independent bug audit passed the full regression/bu
 The bug audit examined active-session template matching and recovery failures, catalog reseeding after deletion, current schedule reference integrity, stale editor behavior under cloud refresh, and strength date/unit/resistance boundaries. Confirmed fixes are recorded above; no speculative redesign was performed. The cloud scenario uses the isolated synthetic backend and performs no production database/auth operation. Dependency versions, schema, auth and hosting configuration are unchanged. Local unit/build checks and complete GitHub Chromium gates passed; the workspace lacks a local browser. Production verification is checked separately after merge, not inferred from PR preview success. No real Notes/email/account data is in the public code or fixtures.
 
 ## Remaining boundaries
+
+- If an earlier Settings edit saved a blank rotation start date, choose the intended date in Settings and export a new backup. Existing downloaded backups keep their original contents.
 
 - Backup profile isolation applies when reading and applying a backup on the current device. Previously created recovery copies retain the data they originally captured.
 
