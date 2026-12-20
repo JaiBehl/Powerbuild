@@ -5,6 +5,7 @@ import ExerciseAliases from './ExerciseAliases';
 import React,{useMemo,useState} from 'react';
 import {Download,Upload,RotateCcw,Plus,Trash2} from 'lucide-react';
 import {cycle,initialSettings} from './data';
+import {isISODate} from './dates';
 import {calorieDefaults} from './CalorieTracker';
 import {fromDisplayWeight,toDisplayWeight,unitName} from './units';
 import CalorieSection from './CalorieSection';
@@ -12,6 +13,7 @@ import './ui-polish.css';
 
 export default function SettingsTab({db,patch,patchSettings,exportJson,exportCsv,importJson,importError,cloneTemplates,importHistoricalJson,historyImportStatus,profileName='My profile',profileId='primary',onRestoreWorkspace,onExportWorkspace,cloudEnabled=false}){
   const units=unitName(db.settings.units);
+  const [rotationDateError,setRotationDateError]=useState('');
   const [newExercise,setNewExercise]=useState('');
   const [newTarget,setNewTarget]=useState('');
   const [newDeadline,setNewDeadline]=useState(db.settings.strengthDeadline||initialSettings.strengthDeadline);
@@ -24,6 +26,14 @@ export default function SettingsTab({db,patch,patchSettings,exportJson,exportCsv
     return [...names].sort((a,b)=>a.localeCompare(b));
   },[db.templates,db.sessions,goals]);
 
+  const changeRotationStartDate=value=>{
+    if(!isISODate(value)){
+      setRotationDateError('Choose a valid rotation start date.');
+      return;
+    }
+    setRotationDateError('');
+    patchSettings({startDate:value});
+  };
   const updateGoal=(id,changes)=>patch(p=>({...p,strengthGoals:(p.strengthGoals||[]).map(g=>g.id===id?{...g,...changes}:g)}));
   const removeGoal=(id)=>patch(p=>({...p,strengthGoals:(p.strengthGoals||[]).filter(g=>g.id!==id)}));
   const addGoal=()=>{
@@ -41,7 +51,10 @@ export default function SettingsTab({db,patch,patchSettings,exportJson,exportCsv
       <p className="muted">Choose pounds or kilograms for every weight input and display. Powerbuild keeps the underlying data consistent when you switch units.</p>
       <div className="formgrid">
         <label>Weight unit<select value={units} onChange={e=>patchSettings({units:e.target.value})}><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></label>
-        <label>Rotation start date<input type="date" value={db.settings.startDate} onChange={e=>patchSettings({startDate:e.target.value})}/></label>
+        <div>
+          <label>Rotation start date<input type="date" value={db.settings.startDate} onChange={e=>changeRotationStartDate(e.target.value)} aria-describedby={rotationDateError?'rotation-start-date-error':undefined}/></label>
+          {rotationDateError&&<p id="rotation-start-date-error" className="error" role="alert">{rotationDateError}</p>}
+        </div>
         <label>Default starting weight ({units})<input type="number" step={units==='kg'?'0.1':'0.5'} value={toDisplayWeight(db.settings.startWeight,units,1)} onChange={e=>patchSettings({startWeight:fromDisplayWeight(e.target.value,units)})}/></label>
         {db.settings.weightGoalEnabled!==false&&<><label>Default target weight ({units})<input type="number" step={units==='kg'?'0.1':'0.5'} value={toDisplayWeight(db.settings.targetWeight,units,1)} onChange={e=>patchSettings({targetWeight:fromDisplayWeight(e.target.value,units)})}/></label>
         <label>Default weight goal deadline<input type="date" value={db.settings.weightDeadline} onChange={e=>patchSettings({weightDeadline:e.target.value})}/></label></>}
