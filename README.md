@@ -12,10 +12,10 @@ This README is the product manual and the handoff for a fresh AI development con
 | Site | [powerbuild-flexible-goals.vercel.app](https://powerbuild-flexible-goals.vercel.app) |
 | Hosting | Existing Vercel project `powerbuild-flexible-goals`, team/dashboard slug `power-build` |
 | Backend | Supabase project `zgbldcmahkokmkfqeljh`; Auth and the account-snapshot table/RPC described below |
-| Source reviewed through | `ffb1463` plus Settings rotation-date validation in this release |
-| Release work | Settings preserves the saved rotation start date when an edit is blank or invalid, keeping the active split and new exports valid. |
-| Date | December 20, 2026, America/Los_Angeles |
-| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/50474453112) passed regression and production smoke. The rotation-date fix passed 160 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
+| Source reviewed through | `fef3625` plus Train exercise field preservation in this release |
+| Release work | Train applies only changed exercise fields to linked future templates, preserving newer prescriptions when editing older sessions. |
+| Date | December 21, 2026, America/Los_Angeles |
+| Validation | The [previous main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/50612064789) passed regression and production smoke. The Train fix passed 160 local unit/integration tests and the production build. GitHub Actions runs the browser gate because local Vite startup fails with `uv_interface_addresses`. |
 
 The source baseline identifies code actually reviewed and tested. Documentation-only or merge commits may be newer. Fetch current `main`, inspect commits since that baseline, and check open PRs before changing anything. Current source governs implemented behavior; the latest explicit user instruction governs desired behavior.
 
@@ -79,7 +79,7 @@ Source access is still required for edits. Current workouts, foods, goals and pr
 - Date picker, previous/next day and Today; scheduled-workout/rest label. Date is shared with Progress and nutrition.
 - Start the scheduled workout or any active saved workout manually, including on rest days. The model is one session per date.
 - Each exercise logs weight, reps, optional RPE, done flag and Top/Backoff tag; add/remove sets. Negative and non-finite set edits are ignored so backups remain valid. Zero and blank entries still work. Previously saved negative values can be corrected in Train; they are not rewritten automatically. Overview shows completed/total sets, completed volume and automatic saving status.
-- Add any exercise; edit name, rep range or effort; remove an exercise. If adding fails, the name remains available for retry. By default these affect only this session. The explicit future-template checkbox also updates the matching template. Extras added to this session only stay unlinked even when their name matches a template exercise. Legacy name matching also refuses a template row already linked to another exercise in the session. Ambiguous older links are rejected instead of changing the wrong exercise.
+- Add any exercise; edit name, rep range or effort; remove an exercise. If adding fails, the name remains available for retry. By default these affect only this session. The explicit future-template checkbox applies only the exercise fields changed in that edit to the matching template. Saving an unchanged draft leaves both the session and the template intact. Extras added to this session only stay unlinked even when their name matches a template exercise. Legacy name matching also refuses a template row already linked to another exercise in the session. Ambiguous older links are rejected instead of changing the wrong exercise.
 - New unsaved exercises start at three sets, 8–12 reps, RPE 8–9; choosing a saved exercise uses its defaults. Individual set-count changes affect the session, not the future template.
 - **Reorder exercises mid-session** using the small up/down arrows in each exercise header. These work on expanded or minimized cards and save automatically. The top/bottom movement button is disabled. Completed sets and pending edits remain attached to the same exercise. The existing optional future-template checkbox extends valid linked order changes to the saved workout template, without rewriting past logs.
 - Effort targets display as RPE across Train, the workout/exercise editors and libraries, and strength records. Older numeric RIR targets and ranges are translated on display (1–2 RIR becomes RPE 8–9) and when used in new prescriptions. A prefix range at the end of a sentence, such as “Backoffs RIR 2–3.”, displays as “Backoffs RPE 7–8.” Existing set RPE values, arbitrary notes, and untouched workout snapshots retain their original data.
@@ -352,7 +352,7 @@ Explicit correction updates records owned by the same import ID. Optional remova
 | `index.html`, `src/main.jsx` | Entry, app state, normalization/migration, profiles, dates, profile-aware exports and imports, current workspace checkpoints, undo and persistence |
 | `src/data.js`, `src/dates.js` | Default program/settings, session factory, estimator compatibility export, strict dates and calendar arithmetic |
 | `src/ScheduleEditor.jsx`, `src/scheduleLibrary.js` | Rotation/fixed-day editor with starting-slot preservation on removal, program snapshot library, restoration and application log; case-insensitive collision-safe snapshot restore |
-| `src/TrainTab.jsx`, `src/workoutOperations.js` | Workout UI, compact dated exercise-note controls, automatic input persistence without workout finishing, failed-add draft retention, backup-compatible set entry, explicit template edits, stable identity matching, unlinked session extras and preserving blank loads on bodyweight prescription edits |
+| `src/TrainTab.jsx`, `src/workoutOperations.js` | Workout UI, compact dated exercise-note controls, automatic input persistence without workout finishing, failed-add draft retention, backup-compatible set entry, changed-field updates with explicit template permission, stable identity matching, unlinked session extras and preserving blank loads on bodyweight prescription edits |
 | `src/ExerciseLibrary.jsx`, `src/exerciseLibrary.js`, `src/libraryCore.js` | Exercise catalog/editor, migration, linked template updates, archive, revisions and shared library helpers |
 | `src/libraryDeletion.js` | Scoped permanent library deletion, typed confirmation and split reference cleanup |
 | `src/WorkoutLibrary.jsx`, `src/programLibrary.js` | Reusable workout library/editor, stable identity, rename/duplicate/archive and version restore |
@@ -451,6 +451,8 @@ All requested changes and an independent bug audit passed the full regression/bu
 The bug audit examined active-session template matching and recovery failures, catalog reseeding after deletion, current schedule reference integrity, stale editor behavior under cloud refresh, and strength date/unit/resistance boundaries. Confirmed fixes are recorded above; no speculative redesign was performed. The cloud scenario uses the isolated synthetic backend and performs no production database/auth operation. Dependency versions, schema, auth and hosting configuration are unchanged. Local unit/build checks and complete GitHub Chromium gates passed; the workspace lacks a local browser. Production verification is checked separately after merge, not inferred from PR preview success. No real Notes/email/account data is in the public code or fixtures.
 
 ## Remaining boundaries
+
+- Train preserves template fields that are untouched in the current edit. If an earlier edit reverted a prescription, use the workout’s edit history to review and restore the intended fields.
 
 - If an earlier Settings edit saved a blank rotation start date, choose the intended date in Settings and export a new backup. Existing downloaded backups keep their original contents.
 
