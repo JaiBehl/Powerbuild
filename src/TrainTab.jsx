@@ -11,6 +11,15 @@ import {fromDisplayWeight,toDisplayWeight,unitName} from './units';
 import CalorieSection from './CalorieSection';
 import useEditFocus from './useEditFocus';
 
+function exercisePrescription(fields){
+  return {
+    name:fields.name.trim(),
+    range:String(fields.range??'').trim()||'8–12',
+    target:displayEffortTarget(String(fields.target??'').trim()||defaultEffortTarget),
+    resistance:fields.resistance,
+  };
+}
+
 export default function TrainTab({db,patch,date,setDate,scheduled,session,updateSession,start,showManual,setShowManual,manualType,setManualType,changeDate}){
   const [newExerciseName,setNewExerciseName]=useState('');
   const [editingExerciseId,setEditingExerciseId]=useState(null);
@@ -46,27 +55,25 @@ export default function TrainTab({db,patch,date,setDate,scheduled,session,update
     const ex=session.exercises[ei];
     if(editingExerciseId===ex.id){setEditingExerciseId(null);setExerciseDraft(null);return;}
     setEditingExerciseId(ex.id);
-    setExerciseDraft({name:ex.name,range:ex.range||'8–12',target:displayEffortTarget(ex.target||defaultEffortTarget),resistance:isBodyweight(ex)?'bodyweight':'external'});
+    const original=exercisePrescription({...ex,resistance:isBodyweight(ex)?'bodyweight':'external'});
+    setExerciseDraft({...original,original});
     setExerciseError('');
   };
   const saveExercise=(ex)=>{
     if(!exerciseDraft)return;
-    const name=exerciseDraft.name.trim();
-    if(!name){setExerciseError('Enter an exercise name.');return;}
-    const changes={
-      name,
-      range:exerciseDraft.range.trim()||'8–12',
-      target:exerciseDraft.target.trim()||defaultEffortTarget,
-      resistance:exerciseDraft.resistance,
-    };
-    const changingResistance=changes.resistance!==(isBodyweight(ex)?'bodyweight':'external');
+    const prescription=exercisePrescription(exerciseDraft);
+    if(!prescription.name){setExerciseError('Enter an exercise name.');return;}
+    const changes=Object.fromEntries(Object.entries(prescription).filter(([key,value])=>value!==exerciseDraft.original[key]));
+    const changingResistance=changes.resistance!==undefined&&changes.resistance!==(isBodyweight(ex)?'bodyweight':'external');
     if(changingResistance&&ex.sets.some(v=>v.done||Number(v.weight)>0||Number(v.reps)>0)&&
       !confirm('Change how this exercise interprets weight? Existing numbers will be retained as '+
         (changes.resistance==='bodyweight'?'added weight':'external load')+'. A recovery copy will be saved.'))return;
     try{
-      const next=normalizeProgram(editSessionExercise(db,session.id,ex.id,changes,updateFuture),{newEntryDate:new Date().toISOString()});
-      const applied=patch(()=>next,changingResistance?{checkpoint:'Before changing exercise resistance'}:undefined);
-      if(applied===false)return;
+      if(Object.keys(changes).length){
+        const next=normalizeProgram(editSessionExercise(db,session.id,ex.id,changes,updateFuture),{newEntryDate:new Date().toISOString()});
+        const applied=patch(()=>next,changingResistance?{checkpoint:'Before changing exercise resistance'}:undefined);
+        if(applied===false)return;
+      }
       setEditingExerciseId(null);
       setExerciseDraft(null);
       setExerciseError('');
