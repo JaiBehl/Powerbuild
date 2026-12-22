@@ -41,3 +41,23 @@ test('historical merge rejects cross-date ID collisions without mutation but ret
  assert.equal(merged.sessions[0].id,'shared');assert.match(merged.sessions[0].notes,/Manual note/);
  assert.deepEqual(mergeHistoricalImport(merged,raw).db,merged);
 });
+
+test('historical import rejects set data that cannot be restored from a profile backup',()=>{
+ const db=makeDb();
+ for(const [fields,error] of [
+  [{setType:'isometric',durationSeconds:-12},/Set duration in seconds/],
+  [{setType:'isometric',durationSeconds:true},/Set duration in seconds/],
+  [{setType:'unsupported'},/Workout set type/],
+ ]){
+  const raw=archive();
+  Object.assign(raw.sessions[0].exercises[0].sets[0],fields);
+  assert.throws(()=>mergeHistoricalImport(db,raw),error);
+  assert.deepEqual(db,makeDb());
+ }
+ const raw=archive(0);
+ const hold=raw.sessions[0].exercises[0].sets[0];
+ Object.assign(hold,{setType:'isometric',durationSeconds:27.5,rpe:8.5});
+ const saved=mergeHistoricalImport(db,raw).db;
+ const restored=validateProfileDb(JSON.parse(JSON.stringify(saved)));
+ assert.deepEqual(restored.sessions[0].exercises[0].sets[0],hold);
+});

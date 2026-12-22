@@ -39,3 +39,31 @@ test('duplicate and conflicting historical workout IDs show errors without chang
  data.sessions[0].id='unique-import-id';await upload();await expect(panel).toContainText('Add workout');page.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'Apply previewed import',exact:true}).click();
  await expect.poll(async()=> (await readDb(page)).sessions.length).toBe(2);expect(new Set((await readDb(page)).sessions.map(s=>s.id)).size).toBe(2);
 });
+
+test('invalid hold data cannot be applied and a corrected historical upload survives reload',async({page})=>{
+ await seed(page);
+ await openTab(page,'Settings & backup');
+ const panel=card(page,'Import Apple Notes workout history');
+ const original=await readDb(page);
+ const hold={weight:0,reps:0,setType:'isometric',durationSeconds:-25,rpe:8.5};
+ const data={format:'powerbuild-historical-import-v1',metadata:{importId:'synthetic-hold'},sessions:[
+  {date:'2026-01-01',exercises:[{name:'Synthetic plank',sets:[hold]}]},
+ ],weights:[]};
+ const upload=()=>panel.getByLabel('Historical JSON file',{exact:true}).setInputFiles({
+  name:'synthetic-hold.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data)),
+ });
+ const apply=panel.getByRole('button',{name:'Apply previewed import',exact:true});
+ await upload();
+ await expect(panel).toContainText('Set duration in seconds must be a nonnegative number');
+ await expect(apply).toHaveCount(0);
+ expect(await readDb(page)).toEqual(original);
+
+ hold.durationSeconds=25.5;
+ await upload();
+ await expect(panel).toContainText('Add workout');
+ page.once('dialog',dialog=>dialog.accept());
+ await apply.click();
+ await expect.poll(async()=> (await readDb(page)).sessions.length).toBe(1);
+ await page.reload();
+ expect((await readDb(page)).sessions[0].exercises[0].sets[0]).toMatchObject(hold);
+});
