@@ -1,12 +1,18 @@
 import React from 'react';
 import {previousPerformance} from './trainingStats';
+import {isIsometricSet} from './workoutSets';
 import {formatWeight} from './units';
 
 function setLabel(set,units){
  const weight=set.resistance==='bodyweight'?
    (Number(set.weight)>0?'BW + '+formatWeight(set.weight,units,1):'Bodyweight'):
    formatWeight(set.weight,units,1);
- return weight+' × '+set.reps+(set.rpe?' @ '+set.rpe+' RPE':'');
+ const effort=set.rpe?' @ '+set.rpe+' RPE':'';
+ if(isIsometricSet(set)){
+  const loaded=set.resistance==='bodyweight'||Number(set.weight)>0;
+  return (loaded?weight+' · ':'')+set.durationSeconds+' s hold'+effort;
+ }
+ return weight+' × '+set.reps+effort;
 }
 function shortDate(date){
  const parts=String(date||'').split('-');

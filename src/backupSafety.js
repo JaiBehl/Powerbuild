@@ -1,5 +1,6 @@
 import {validateSchedule} from './scheduleLibrary.js';
 import {isISODate} from './dates.js';
+import {setTypes} from './workoutSets.js';
 const array=(value,label)=>{if(!Array.isArray(value))throw Error(label+' must be an array.');};
 const number=(value,label)=>{if(value!==''&&value!==undefined&&value!==null&&((typeof value!=='string'&&typeof value!=='number')||!Number.isFinite(Number(value))||Number(value)<0))throw Error(label+' must be a nonnegative number.');};
 const checkResistance=value=>{if(!value)return;if(value.resistance!==undefined&&!['external','bodyweight'].includes(value.resistance))throw Error('Exercise resistance is invalid.');if(value.defaultAddedWeight!==undefined&&(value.defaultAddedWeight===''||value.defaultAddedWeight===null||!Number.isFinite(Number(value.defaultAddedWeight))||Number(value.defaultAddedWeight)<0))throw Error('Default added weight is invalid.');};
@@ -15,7 +16,22 @@ export function validateProfileDb(value){
   if(sessionIds.has(session.id))throw Error('Workout identifiers must be unique.');
   sessionIds.add(session.id);
  }
- for(const s of value.sessions){if(!s||!isISODate(s.date))throw Error('A workout date is invalid.');array(s.exercises,'Workout exercises');for(const e of s.exercises){if(!e||typeof e.name!=='string')throw Error('Exercise names are invalid.');array(e.sets,'Exercise sets');for(const v of e.sets){if(!v||typeof v!=='object')throw Error('A set is invalid.');number(v.weight,'Set weight');number(v.reps,'Set reps');number(v.rpe,'Set RPE');}}}
+ for(const session of value.sessions){
+  if(!session||!isISODate(session.date))throw Error('A workout date is invalid.');
+  array(session.exercises,'Workout exercises');
+  for(const exercise of session.exercises){
+   if(!exercise||typeof exercise.name!=='string')throw Error('Exercise names are invalid.');
+   array(exercise.sets,'Exercise sets');
+   for(const set of exercise.sets){
+    if(!set||typeof set!=='object')throw Error('A set is invalid.');
+    if(set.setType!==undefined&&(typeof set.setType!=='string'||!Object.hasOwn(setTypes,set.setType)))throw Error('Workout set type is invalid.');
+    number(set.weight,'Set weight');
+    number(set.reps,'Set reps');
+    number(set.rpe,'Set RPE');
+    number(set.durationSeconds,'Set duration in seconds');
+   }
+  }
+ }
  for(const w of value.weights)if(!w||!isISODate(w.date)||!Number.isFinite(Number(w.weight))||Number(w.weight)<=0)throw Error('A weigh-in is invalid.');
  for(const key of ['calories','savedFoods','strengthGoals'])if(value[key]!==undefined)array(value[key],key);
  for(const day of value.calories||[]){if(!day||!isISODate(day.date))throw Error('A nutrition date is invalid.');for(const key of ['items','cardio'])if(day[key]!==undefined){array(day[key],key);for(const item of day[key]){if(!item||typeof item!=='object')throw Error('A food/cardio record is invalid.');for(const nutrient of ['calories','protein','carbs','fat','durationMinutes'])number(item[nutrient],nutrient);}}}

@@ -1,5 +1,6 @@
 import {displayEffortTarget} from './effortTarget.js';
 import {resistanceConfig} from './resistance.js';
+import {createWorkoutSet} from './workoutSets.js';
 import {isISODate} from './dates.js';
 import {normalizeTemplates} from './workoutOperations.js';
 export const cycle=['Push A','Pull A','Legs A','Push B','Pull B','Legs B'];
@@ -98,17 +99,22 @@ export function createSession(type,date,templates=workouts){
     type,
     notes:'',
     finished:false,
-    exercises:rows.map((e,i)=>({
-      id:globalThis.crypto?.randomUUID?.()||'exercise-'+Date.now()+'-'+i,
-      templateId:e[5],
-      ...(e[6]?.exerciseId?{libraryExerciseId:e[6].exerciseId}:{}),
-      name:e[0],
-      range:e[2],
-      target:displayEffortTarget(e[3]),
-      kind:e[4]||'accessory',
-      resistance:resistanceConfig(e[6],e[0]).resistance,
-      sets:Array.from({length:e[1]},(_,j)=>({weight:resistanceConfig(e[6],e[0]).resistance==='bodyweight'?resistanceConfig(e[6],e[0]).defaultAddedWeight:'',reps:'',rpe:'',done:false,tag:e[4]==='strength'?(j===0?'Top':'Backoff'):''})),
-    })),
+    exercises:rows.map((e,i)=>{
+      const {resistance,defaultAddedWeight}=resistanceConfig(e[6],e[0]);
+      return {
+        id:globalThis.crypto?.randomUUID?.()||'exercise-'+Date.now()+'-'+i,
+        templateId:e[5],
+        ...(e[6]?.exerciseId?{libraryExerciseId:e[6].exerciseId}:{}),
+        name:e[0],
+        range:e[2],
+        target:displayEffortTarget(e[3]),
+        kind:e[4]||'accessory',
+        resistance,
+        sets:Array.from({length:e[1]},(_,j)=>createWorkoutSet(
+          resistance==='bodyweight'?defaultAddedWeight:'',e[4]==='strength'?(j===0?'Top':'Backoff'):'',
+        )),
+      };
+    }),
   };
 }
 
