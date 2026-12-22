@@ -1,4 +1,5 @@
 import {isISODate} from './dates.js';
+import {validateProfileDb} from './backupSafety.js';
 export const HISTORICAL_IMPORT_FORMAT='powerbuild-historical-import-v1';
 const marker=(id,date)=>'[Apple Notes import: '+id+' / '+date+']';
 const key=value=>String(value||'').trim().toLowerCase();
@@ -30,6 +31,8 @@ export function normalizeHistoricalImport(raw){
   return {...s,id:sid,type:String(s.type||'Historical workout'),notes:String(s.notes||''),exercises};
  });
  const weights=value.weights.map((w,i)=>{const wid=String(w.id??'import:'+id+':weight:'+w.date+':'+i);if(seenWeights.has(wid))throw Error('Imported weight IDs must be unique.');seenWeights.add(wid);return {...w,id:wid,weight:Number(w.weight)};});
+ // Imported fields must pass the same validation as exported and synced profiles.
+ validateProfileDb({settings:{},sessions,weights});
  return {...value,metadata:{...value.metadata,importId:id},sessions,weights};
 }
 export function mergeHistoricalImport(db,raw,options={}){
