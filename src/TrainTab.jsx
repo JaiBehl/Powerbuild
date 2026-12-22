@@ -1,11 +1,12 @@
 import {defaultEffortTarget,displayEffortTarget} from './effortTarget.js';
 import ResistanceFields from './ResistanceFields';
 import {isBodyweight} from './resistance';
+import {createWorkoutSet,isIsometricSet,isSetComplete,repSetVolume,setTypes} from './workoutSets';
 import {activeWorkoutNames,normalizeProgram} from './programLibrary';
 import PreviousPerformance from './PreviousPerformance';
 import {addSessionExercise,editSessionExercise,removeSessionExercise,moveSessionExercise} from './workoutOperations';
 import React,{useState,useEffect} from 'react';
-import {Dumbbell,Plus,Trash2,Check,ChevronLeft,ChevronRight,ArrowUp,ArrowDown,Pencil} from 'lucide-react';
+import {Dumbbell,Plus,Trash2,ChevronLeft,ChevronRight,ArrowUp,ArrowDown,Pencil} from 'lucide-react';
 import {cycle,workouts,isoToday} from './data';
 import {fromDisplayWeight,toDisplayWeight,unitName} from './units';
 import CalorieSection from './CalorieSection';
@@ -31,16 +32,18 @@ export default function TrainTab({db,patch,date,setDate,scheduled,session,update
   useEffect(()=>{setUpdateFuture(false);setExerciseError('');setEditingExerciseId(null);setExerciseDraft(null);setRemovalFallback(null);},[session?.id]);
   const units=unitName(db.settings.units),available=activeWorkoutNames(db),selectedManual=available.includes(manualType)?manualType:available[0]||'';
   const allSets=session?.exercises.flatMap(e=>e.sets)||[];
-  const completed=allSets.filter(x=>x.done).length;
+  const completedSets=allSets.filter(isSetComplete);
+  const completed=completedSets.length;
   const total=allSets.length;
-  const totalVolumeLb=session?.exercises.reduce((a,e)=>a+e.sets.reduce((b,s)=>b+(s.done?Number(s.weight)*Number(s.reps)||0:0),0),0)||0;
+  const totalVolumeLb=completedSets.reduce((sum,set)=>sum+repSetVolume(set),0);
   const totalVolume=toDisplayWeight(totalVolumeLb,units,0);
   const editEx=(ei,fn)=>updateSession(s=>({...s,exercises:s.exercises.map((e,i)=>i===ei?fn(e):e)}));
+  const editSet=(ei,si,changes)=>editEx(ei,e=>({...e,sets:e.sets.map((set,i)=>i===si?{...set,...changes}:set)}));
   const setCell=(ei,si,key,value)=>{
-    // Number inputs still emit out-of-range values before any form validation.
-    // Match backup validation so an editable set cannot invalidate a profile.
-    if(key!=='done'&&value!==''&&(!Number.isFinite(Number(value))||Number(value)<0))return;
-    updateSession(s=>({...s,exercises:s.exercises.map((e,i)=>i!==ei?e:{...e,sets:e.sets.map((v,j)=>j!==si?v:{...v,[key]:value})})}));
+    if(value!==''&&(!Number.isFinite(Number(value))||Number(value)<0))return;
+    const set=session.exercises[ei].sets[si];
+    const startsAutomaticCompletion=set.setType===undefined&&(key==='weight'||key==='reps');
+    editSet(ei,si,startsAutomaticCompletion?{setType:'reps',[key]:value}:{[key]:value});
   };
   const changeExercise=(fn,options)=>{try{const next=normalizeProgram(fn(db),{newEntryDate:new Date().toISOString()});if(patch(()=>next,options)===false)return false;setExerciseError('');return true;}catch(e){setExerciseError(e.message);}};
   const addExercise=()=>{
@@ -65,7 +68,7 @@ export default function TrainTab({db,patch,date,setDate,scheduled,session,update
     if(!prescription.name){setExerciseError('Enter an exercise name.');return;}
     const changes=Object.fromEntries(Object.entries(prescription).filter(([key,value])=>value!==exerciseDraft.original[key]));
     const changingResistance=changes.resistance!==undefined&&changes.resistance!==(isBodyweight(ex)?'bodyweight':'external');
-    if(changingResistance&&ex.sets.some(v=>v.done||Number(v.weight)>0||Number(v.reps)>0)&&
+    if(changingResistance&&ex.sets.some(v=>isSetComplete(v)||Number(v.weight)>0||Number(v.reps)>0||Number(v.durationSeconds)>0)&&
       !confirm('Change how this exercise interprets weight? Existing numbers will be retained as '+
         (changes.resistance==='bodyweight'?'added weight':'external load')+'. A recovery copy will be saved.'))return;
     try{
@@ -98,9 +101,9 @@ export default function TrainTab({db,patch,date,setDate,scheduled,session,update
       <label className="weekpick"><input type="checkbox" checked={updateFuture} onChange={e=>setUpdateFuture(e.target.checked)}/> Apply exercise changes to future sessions</label>
       <p className="muted">Off: exercise edits and order changes affect this session only. On: also update the matching {session.type} template; existing workout logs stay unchanged.</p>
       {exerciseError&&<p className="error" role="alert">{exerciseError}</p>}{removalFallback&&<div className="actions"><p className="muted">The future template could not be updated. You can still remove {removalFallback.name} from this session.</p><button className="secondary" onClick={()=>{if(changeExercise(value=>removeSessionExercise(value,session.id,removalFallback.id,false),{checkpoint:'Before removing unlinked session exercise'}))setRemovalFallback(null);}}>Remove from this session only</button><button className="textbtn" onClick={()=>{setRemovalFallback(null);setExerciseError('');}}>Cancel removal</button></div>}
-      <p className="muted">Volume counts external load and added weight only; bodyweight-only reps remain logged without a guessed tonnage.</p><p className="muted">Set RPE: 10 = no reps left, 9 = about 1, 8 = about 2, 7 = about 3. Record actual set effort, not the prescribed target. Blank RPE stays unknown.</p>
+      <p className="muted">Rep sets count once weight and reps are entered. Holds count once hold time is entered. Volume uses logged weight × reps.</p><p className="muted">Log actual effort as RPE. For rep sets, 10 = no reps left, 9 = about 1, 8 = about 2, 7 = about 3.</p>
       </CalorieSection>
-      {session.exercises.map((e,ei)=><CalorieSection key={e.id??ei} collapseKey={'exercise:'+(e.templateId||e.id||e.name)} title={e.name} description={e.range+' reps'+(e.target?' · '+displayEffortTarget(e.target):'')} summary={e.sets.filter(v=>v.done).length+' / '+e.sets.length+' sets'} className="train-exercise-section" headerActions={<div className="train-order-controls" role="group" aria-label={'Reorder '+e.name}><button type="button" className="iconbtn subtle" title="Move exercise up" aria-label={'Move '+e.name+' up'} disabled={ei===0} onClick={()=>moveExercise(e.id,-1)}><ArrowUp size={16}/></button><button type="button" className="iconbtn subtle" title="Move exercise down" aria-label={'Move '+e.name+' down'} disabled={ei===session.exercises.length-1} onClick={()=>moveExercise(e.id,1)}><ArrowDown size={16}/></button></div>}><div className="exhead"><span className="muted">Exercise controls</span><div className="exactions"><button className="iconbtn subtle" title="Add a set" onClick={()=>editEx(ei,x=>({...x,sets:[...x.sets,{weight:isBodyweight(x)?0:'',reps:'',rpe:'',done:false,tag:''}]}))}><Plus size={18}/></button><button className="iconbtn subtle" title="Edit exercise" onClick={()=>editExercise(ei)}><Pencil size={15}/></button><button className="iconbtn subtle" title="Remove exercise" onClick={()=>removeExercise(ei)}><Trash2 size={15}/></button></div></div>
+      {session.exercises.map((e,ei)=><CalorieSection key={e.id??ei} collapseKey={'exercise:'+(e.templateId||e.id||e.name)} title={e.name} description={e.range+' reps'+(e.target?' · '+displayEffortTarget(e.target):'')} summary={e.sets.filter(isSetComplete).length+' / '+e.sets.length+' sets'} className="train-exercise-section" headerActions={<div className="train-order-controls" role="group" aria-label={'Reorder '+e.name}><button type="button" className="iconbtn subtle" title="Move exercise up" aria-label={'Move '+e.name+' up'} disabled={ei===0} onClick={()=>moveExercise(e.id,-1)}><ArrowUp size={16}/></button><button type="button" className="iconbtn subtle" title="Move exercise down" aria-label={'Move '+e.name+' down'} disabled={ei===session.exercises.length-1} onClick={()=>moveExercise(e.id,1)}><ArrowDown size={16}/></button></div>}><div className="exhead"><span className="muted">Exercise controls</span><div className="exactions"><button className="iconbtn subtle" title="Add a set" onClick={()=>editEx(ei,x=>({...x,sets:[...x.sets,createWorkoutSet(isBodyweight(x)?0:'')]}))}><Plus size={18}/></button><button className="iconbtn subtle" title="Edit exercise" onClick={()=>editExercise(ei)}><Pencil size={15}/></button><button className="iconbtn subtle" title="Remove exercise" onClick={()=>removeExercise(ei)}><Trash2 size={15}/></button></div></div>
       {editingExerciseId===e.id&&exerciseDraft&&<div ref={inlineEditorRef} className="inline-exercise-editor">
         <div className="between"><strong>Edit exercise</strong><span className="muted">Changes are saved only when you select Save.</span></div>
         <div className="formgrid">
@@ -115,7 +118,32 @@ export default function TrainTab({db,patch,date,setDate,scheduled,session,update
         </div>
         {exerciseError&&<p className="error" role="alert">{exerciseError}</p>}
       </div>}
-      <PreviousPerformance db={db} name={e.name} date={date} units={units} resistance={isBodyweight(e)?'bodyweight':'external'}/><details className="exercise-notes"><summary>Exercise note{typeof e.notes==='string'&&e.notes.trim()?' · Saved':''}</summary><textarea aria-label={'Exercise note for '+e.name} rows={2} placeholder="Technique, setup, cues…" value={typeof e.notes==='string'?e.notes:''} onChange={ev=>editEx(ei,x=>({...x,notes:ev.target.value}))}/></details><div className="settable"><div className="setrow headings"><span>SET</span><span>{isBodyweight(e)?'ADDED WEIGHT':'WEIGHT'} ({units})</span><span>REPS</span><span>RPE</span><span>DONE</span><span></span></div>{e.sets.map((v,si)=><div className={'setrow '+(v.done?'isdone':'')} key={si}><span className="setnum">{si+1}{v.tag&&<small>{v.tag}</small>}</span><input type="number" min="0" step={units==='kg'?'0.5':'2.5'} aria-label={(isBodyweight(e)?'Added weight':'Weight')+' set '+(si+1)+' ('+units+')'} placeholder={isBodyweight(e)?'0':'—'} value={toDisplayWeight(v.weight,units,1)} onChange={ev=>setCell(ei,si,'weight',fromDisplayWeight(ev.target.value,units))}/><input type="number" min="0" step="1" placeholder="—" value={v.reps} onChange={ev=>setCell(ei,si,'reps',ev.target.value)}/><input type="number" min="1" max="10" step="0.5" placeholder="—" value={v.rpe} onChange={ev=>setCell(ei,si,'rpe',ev.target.value)}/><button className={'checkbtn '+(v.done?'checked':'')} onClick={()=>setCell(ei,si,'done',!v.done)} title="Mark set completed"><Check size={18}/></button><button className="iconbtn subtle" title="Remove set" onClick={()=>editEx(ei,x=>({...x,sets:x.sets.filter((_,i)=>i!==si)}))}><Trash2 size={15}/></button></div>)}</div></CalorieSection>)}
+      <PreviousPerformance db={db} name={e.name} date={date} units={units} resistance={isBodyweight(e)?'bodyweight':'external'}/>
+      <details className="exercise-notes">
+        <summary>Exercise note{typeof e.notes==='string'&&e.notes.trim()?' · Saved':''}</summary>
+        <textarea aria-label={'Exercise note for '+e.name} rows={2} placeholder="Technique, setup, cues…" value={typeof e.notes==='string'?e.notes:''} onChange={ev=>editEx(ei,x=>({...x,notes:ev.target.value}))}/>
+      </details>
+      <div className="settable">
+        <div className="setrow headings">
+          <span>SET</span><span>{isBodyweight(e)?'ADDED WEIGHT':'WEIGHT'} ({units})</span>
+          <span>{e.sets.some(isIsometricSet)?'REPS / SEC':'REPS'}</span><span>RPE</span><span>TYPE</span><span/>
+        </div>
+        {e.sets.map((set,si)=>{
+          const hold=isIsometricSet(set),number=si+1,bodyweight=isBodyweight(e);
+          const measure=hold?'durationSeconds':'reps';
+          return <div className={'setrow '+(isSetComplete(set)?'isdone':'')} key={si}>
+            <span className="setnum">{number}{set.tag&&<small>{set.tag}</small>}</span>
+            <input type="number" min="0" step={units==='kg'?'0.5':'2.5'} aria-label={(bodyweight?'Added weight':'Weight')+' set '+number+' ('+units+')'} placeholder={bodyweight?'0':'—'} value={toDisplayWeight(set.weight,units,1)} onChange={ev=>setCell(ei,si,'weight',fromDisplayWeight(ev.target.value,units))}/>
+            <input type="number" min="0" step={hold?'any':'1'} aria-label={(hold?'Hold time (seconds)':'Reps')+' set '+number} placeholder={hold?'sec':'—'} value={set[measure]??''} onChange={ev=>setCell(ei,si,measure,ev.target.value)}/>
+            <input type="number" min="1" max="10" step="0.5" aria-label={'RPE set '+number} placeholder="—" value={set.rpe??''} onChange={ev=>setCell(ei,si,'rpe',ev.target.value)}/>
+            <select className="set-type-select" data-set-type={set.setType} aria-label={'Set type for set '+number} title="Set type (Reps or isometric hold)" value={set.setType??'reps'} onChange={ev=>editSet(ei,si,{setType:ev.target.value})}>
+              {Object.entries(setTypes).map(([type,label])=><option key={type} value={type}>{label}</option>)}
+            </select>
+            <button className="iconbtn subtle" title="Remove set" onClick={()=>editEx(ei,x=>({...x,sets:x.sets.filter((_,i)=>i!==si)}))}><Trash2 size={15}/></button>
+          </div>;
+        })}
+      </div>
+      </CalorieSection>)}
       <CalorieSection title="Add exercise" description={updateFuture?"Add an exercise to this session and future "+session.type+" workouts.":"Add an exercise to this session only."} summary={session.exercises.length+" current exercises"}><div className="manual"><input list="saved-exercise-names" aria-label="New exercise name" placeholder="Exercise name" value={newExerciseName} onChange={e=>setNewExerciseName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')addExercise()}}/><datalist id="saved-exercise-names">{(db.exerciseLibrary||[]).filter(e=>!e.archived).map(e=><option key={e.id} value={e.name}/>)}</datalist><button className="secondary" onClick={addExercise}><Plus size={16}/> Add exercise</button></div></CalorieSection>
       <CalorieSection title="Session notes" description="Record fatigue, technique, recovery and other details for this workout." summary={session.notes?.trim()?session.notes.trim().split(/\s+/).length+' words':'No notes yet'}><textarea placeholder="Sleep, fatigue, technique, soreness, sticking points..." value={session.notes||''} onChange={e=>updateSession(s=>({...s,notes:e.target.value}))}/><div className="actions"><button className="danger" onClick={()=>{if(confirm('Delete this workout and all its logged sets?'))patch(p=>({...p,sessions:p.sessions.filter(s=>s.id!==session.id)}))}}><Trash2 size={16}/> Delete workout</button></div></CalorieSection>
     </>}

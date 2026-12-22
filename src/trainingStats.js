@@ -1,6 +1,7 @@
 import {estimateStrength,usesBodyweightResistance} from './strengthEstimation.js';
 import {addCalendarDays} from './dates.js';
 import {resolveExerciseName} from './exerciseCatalog.js';
+import {hasSetPerformance,isIsometricSet,isSetComplete} from './workoutSets.js';
 import {createBodyweightResolver} from './recordBodyweight.js';
 export function previousPerformance(db,name,date,resistance){
  const canonical=resolveExerciseName(name,db.exerciseAliases);
@@ -8,7 +9,7 @@ export function previousPerformance(db,name,date,resistance){
  for(const session of sessions){
   const matching=session.exercises.filter(e=>resolveExerciseName(e.name,db.exerciseAliases)===canonical&&(!resistance||(e.resistance==='bodyweight'?'bodyweight':'external')===resistance));
   const notes=matching.map(e=>typeof e.notes==='string'?e.notes.trim():'').filter(Boolean);
-  const sets=matching.flatMap(e=>e.sets.map(s=>({...s,resistance:e.resistance||'external'}))).filter(s=>s.weight!==''&&s.weight!==null&&s.weight!==undefined&&Number.isInteger(Number(s.reps))&&Number(s.reps)>0&&Number.isFinite(Number(s.weight))&&Number(s.weight)>=0);
+  const sets=matching.flatMap(e=>e.sets.map(s=>({...s,resistance:e.resistance||'external'}))).filter(hasSetPerformance);
   if(sets.length||notes.length)return {date:session.date,type:session.type,sets:sets.map(s=>({...s})),notes};
  }
  return null;
@@ -46,7 +47,7 @@ function records(sets,name){
 export function personalRecords(db,name,asOf){
  const canonical=resolveExerciseName(name,db.exerciseAliases),sets=[],bodyweightFor=createBodyweightResolver(db.weights,asOf);
  for(const s of db.sessions)if(s.date<=asOf)for(const e of s.exercises)if(resolveExerciseName(e.name,db.exerciseAliases)===canonical)for(const v of e.sets){
-  const weight=Number(v.weight),reps=Number(v.reps);if(v.done&&Number.isFinite(weight)&&(weight>0||(e.resistance==='bodyweight'&&weight===0&&v.weight!==''&&v.weight!==null&&v.weight!==undefined))&&Number.isInteger(reps)&&reps>0)sets.push({date:s.date,resistance:e.resistance||'external',weight,reps,rpe:v.rpe,bodyweight:bodyweightFor(s.date)});
+  const weight=Number(v.weight),reps=Number(v.reps);if(!isIsometricSet(v)&&isSetComplete(v)&&Number.isFinite(weight)&&(weight>0||(e.resistance==='bodyweight'&&weight===0&&v.weight!==''&&v.weight!==null&&v.weight!==undefined))&&Number.isInteger(reps)&&reps>0)sets.push({date:s.date,resistance:e.resistance||'external',weight,reps,rpe:v.rpe,bodyweight:bodyweightFor(s.date)});
  }
  const cutoff=addCalendarDays(asOf,-89);
  return {name:canonical,all:records(sets,canonical),recent:records(sets.filter(s=>s.date>=cutoff),canonical),cutoff};

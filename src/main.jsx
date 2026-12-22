@@ -6,6 +6,7 @@ import {PanelScopeContext} from './panelScope';
 import {saveRecoveryPoint,listRecoveryPoints} from './recovery';
 import {validateProfileDb,removesData} from './backupSafety';
 import {isISODate,addCalendarDays,startOfWeek} from './dates';
+import {isIsometricSet,isSetComplete} from './workoutSets';
 import {buildStrengthHistory,resolveExerciseName,selectedExerciseName} from './exerciseCatalog';
 import {normalizeDayPlans,normalizeCalorieSettings} from './nutrition';
 import {normalizeTemplates} from './workoutOperations';
@@ -251,8 +252,17 @@ function App(){
   const exportJson=()=>download(`powerbuild-${safeProfileName}-backup.json`,JSON.stringify(db,null,2),'application/json');
   const exportCsv=()=>{
     const unit=unitName(db.settings.units);
-    const rows=[['Date','Workout','Exercise','Set',`Weight (${unit})`,'Reps','RPE','Set type','Completed','Resistance','Load basis']];
-    db.sessions.forEach(s=>s.exercises.forEach(e=>e.sets.forEach((v,i)=>rows.push([s.date,s.type,e.name,i+1,v.weight===''?'':toDisplayWeight(v.weight,db.settings.units,2),v.reps,v.rpe,v.tag,v.done,e.resistance||'external',e.resistance==='bodyweight'?'Added weight':'External load']))));
+    const rows=[['Date','Workout','Exercise','Set',`Weight (${unit})`,'Reps','RPE','Set type','Completed','Resistance','Load basis','Set mode','Duration (seconds)']];
+    for(const session of db.sessions)for(const exercise of session.exercises)exercise.sets.forEach((set,i)=>{
+      const hold=isIsometricSet(set);
+      const resistance=exercise.resistance||'external';
+      rows.push([
+        session.date,session.type,exercise.name,i+1,toDisplayWeight(set.weight,unit,2),
+        hold?'':set.reps,set.rpe,set.tag,isSetComplete(set),resistance,
+        resistance==='bodyweight'?'Added weight':'External load',
+        hold?'Isometric hold':'Reps',hold?set.durationSeconds:'',
+      ]);
+    });
     download(`powerbuild-${safeProfileName}-sets.csv`,rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'),'text/csv');
   };
   async function importJson(ev){

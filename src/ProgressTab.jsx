@@ -1,6 +1,7 @@
 import StrengthProjection from './StrengthProjection';
 import WorkoutPoint from './WorkoutPoint';
 import WeeklyReview from './WeeklyReview';
+import {isSetComplete} from './workoutSets';
 import {filterTrendRange,rollingWeightAverage} from './trends';
 import PersonalRecords from './PersonalRecords';
 import {exerciseNames,resolveExerciseName} from './exerciseCatalog';
@@ -84,7 +85,7 @@ export default function ProgressTab({db,patch,date,setDate,setTab,weightEntry,se
 
   return <>
     <CalorieSection title="Progress overview" description="Your logged workouts, completed sets, latest bodyweight and current target." summary={db.sessions.length+' logged workouts'}>
-    <div className="summary"><div className="metric"><small>LOGGED WORKOUTS</small><strong>{db.sessions.length}</strong></div><div className="metric"><small>SETS LOGGED</small><strong>{db.sessions.reduce((n,s)=>n+s.exercises.reduce((m,e)=>m+e.sets.filter(x=>x.done).length,0),0)}</strong></div><div className="metric"><small>LATEST WEIGHT</small><strong>{latestWeight?`${toDisplayWeight(latestWeight.weight,units,1)} ${units}`:'—'}</strong></div><div className="metric"><small>WEIGHT TARGET</small><strong>{toDisplayWeight(db.settings.targetWeight,units,1)} {units}</strong></div></div>
+    <div className="summary"><div className="metric"><small>LOGGED WORKOUTS</small><strong>{db.sessions.length}</strong></div><div className="metric"><small>SETS LOGGED</small><strong>{db.sessions.reduce((n,s)=>n+s.exercises.reduce((m,e)=>m+e.sets.filter(isSetComplete).length,0),0)}</strong></div><div className="metric"><small>LATEST WEIGHT</small><strong>{latestWeight?`${toDisplayWeight(latestWeight.weight,units,1)} ${units}`:'—'}</strong></div><div className="metric"><small>WEIGHT TARGET</small><strong>{toDisplayWeight(db.settings.targetWeight,units,1)} {units}</strong></div></div>
     </CalorieSection>
 
     <WeeklyReview db={db} date={date} setDate={setDate}/>
@@ -221,7 +222,7 @@ export default function ProgressTab({db,patch,date,setDate,setTab,weightEntry,se
           <div className="history workout-history-list">
             {visibleWorkouts.map((s,i)=><button key={s.id||s.date+'-'+i} onClick={()=>{setDate(s.date);setTab('today')}} title="Open this workout and its saved notes">
               <div><strong>{s.type||'Workout'}</strong><small>{s.date}</small></div>
-              <span className="workout-history-stats">{Array.isArray(s.exercises)?s.exercises.length:0} exercises · {Array.isArray(s.exercises)?s.exercises.reduce((n,e)=>n+(Array.isArray(e.sets)?e.sets.filter(x=>x.done).length:0),0):0} completed sets</span>
+              <span className="workout-history-stats">{Array.isArray(s.exercises)?s.exercises.length:0} exercises · {Array.isArray(s.exercises)?s.exercises.reduce((n,e)=>n+(Array.isArray(e.sets)?e.sets.filter(isSetComplete).length:0),0):0} completed sets</span>
             </button>)}
           </div>
           {visibleWorkoutCount<matchingWorkouts.length&&<div className="workout-history-more"><button className="secondary" onClick={()=>setVisibleWorkoutCount(n=>n+30)}>Show 30 more workouts</button></div>}

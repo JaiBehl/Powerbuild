@@ -1,5 +1,6 @@
 import {defaultEffortTarget,displayEffortTarget} from './effortTarget.js';
 import {resistanceConfig} from './resistance.js';
+import {createWorkoutSet} from './workoutSets.js';
 // Template IDs are stable across renames/reordering; old sessions resolve only by a unique name.
 const id=()=>globalThis.crypto?.randomUUID?.()||'exercise-'+Date.now()+'-'+Math.random().toString(36).slice(2);
 const nameKey=value=>String(value||'').trim().toLowerCase();
@@ -48,7 +49,7 @@ export function removeSessionExercise(db,sessionId,exerciseId,updateFuture=false
 export function addSessionExercise(db,sessionId,name,updateFuture=false,definition=null){
  const session=db.sessions.find(s=>s.id===sessionId);if(!session||!name.trim())return db;
  const exerciseId=id(),templateId=id(),config=resistanceConfig(definition||{},name);
- const exercise={id:exerciseId,resistance:config.resistance,name:name.trim(),range:definition?.range||'8–12',target:displayEffortTarget(definition?.target||defaultEffortTarget),kind:definition?.kind||'accessory',...(definition?{libraryExerciseId:definition.id}:{}),templateId:updateFuture?templateId:null,sets:Array.from({length:definition?.sets||3},()=>({weight:config.resistance==='bodyweight'?config.defaultAddedWeight:'',reps:'',rpe:'',done:false,tag:''}))};
+ const exercise={id:exerciseId,resistance:config.resistance,name:name.trim(),range:definition?.range||'8–12',target:displayEffortTarget(definition?.target||defaultEffortTarget),kind:definition?.kind||'accessory',...(definition?{libraryExerciseId:definition.id}:{}),templateId:updateFuture?templateId:null,sets:Array.from({length:definition?.sets||3},()=>createWorkoutSet(config.resistance==='bodyweight'?config.defaultAddedWeight:''))};
  let templates=db.templates,next=db;
  if(updateFuture){templates=normalizeTemplates(db.templates);const type=sessionTemplateName(db,session);templates={...templates,[type]:[...(templates[type]||[]),[exercise.name,definition?.sets||3,exercise.range,exercise.target,exercise.kind,templateId,{...config,...(definition?{exerciseId:definition.id}:{})}]]};next=replaceWorkoutRows({...db,templates:normalizeTemplates(db.templates)},type,templates[type]);}
  return {...next,templates,sessions:db.sessions.map(s=>s.id!==sessionId?s:{...s,exercises:[...s.exercises,exercise]})};
