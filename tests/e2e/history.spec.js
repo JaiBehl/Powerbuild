@@ -67,3 +67,66 @@ test('invalid hold data cannot be applied and a corrected historical upload surv
  await page.reload();
  expect((await readDb(page)).sessions[0].exercises[0].sets[0]).toMatchObject(hold);
 });
+
+test('a newer historical file preview wins over an earlier delayed file read',async({page})=>{
+ await seed(page);
+ await openTab(page,'Settings & backup');
+ const panel=card(page,'Import Apple Notes workout history');
+ const original=await readDb(page);
+ await page.evaluate(()=>{
+  const read=File.prototype.text;
+  File.prototype.text=function(){
+   if(this.name==='earlier.json')return new Promise(resolve=>{
+    window.finishEarlierHistoryRead=async()=>resolve(await read.call(this));
+   });
+   return read.call(this);
+  };
+ });
+ const file=importId=>({
+  format:'powerbuild-historical-import-v1',metadata:{importId},
+  sessions:[{date:'2026-01-01',exercises:[{name:importId,sets:[{weight:100,reps:5,rpe:8}]}]}],weights:[],
+ });
+ const upload=(name,data)=>panel.getByLabel('Historical JSON file',{exact:true}).setInputFiles({
+  name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data)),
+ });
+ await upload('earlier.json',file('Earlier synthetic batch'));
+ await expect.poll(()=>page.evaluate(()=>typeof window.finishEarlierHistoryRead)).toBe('function');
+ await upload('newer.json',file('Newer synthetic batch'));
+ await expect(panel).toContainText('Newer synthetic batch');
+ await page.evaluate(()=>window.finishEarlierHistoryRead());
+ await expect(panel).toContainText('Newer synthetic batch');
+ await expect(panel).not.toContainText('Earlier synthetic batch');
+ expect(await readDb(page)).toEqual(original);
+ page.once('dialog',dialog=>dialog.accept());
+ await panel.getByRole('button',{name:'Apply previewed import',exact:true}).click();
+ await expect.poll(async()=> (await readDb(page)).sessions[0]?.exercises[0]?.name).toBe('Newer synthetic batch');
+});
+
+test('cancelling a historical preview prevents an older pending read from restoring it',async({page})=>{
+ await seed(page);
+ await openTab(page,'Settings & backup');
+ const panel=card(page,'Import Apple Notes workout history');
+ const original=await readDb(page);
+ await page.evaluate(()=>{
+  const read=File.prototype.text;
+  File.prototype.text=function(){
+   if(this.name==='pending.json')return new Promise(resolve=>{
+    window.finishPendingHistoryRead=async()=>resolve(await read.call(this));
+   });
+   return read.call(this);
+  };
+ });
+ const data={format:'powerbuild-historical-import-v1',metadata:{importId:'Synthetic cancelled batch'},sessions:[],weights:[{date:'2026-01-01',weight:180}]};
+ const upload=name=>panel.getByLabel('Historical JSON file',{exact:true}).setInputFiles({
+  name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data)),
+ });
+ await upload('pending.json');
+ await expect.poll(()=>page.evaluate(()=>typeof window.finishPendingHistoryRead)).toBe('function');
+ await upload('current.json');
+ await panel.getByRole('button',{name:'Cancel import',exact:true}).click();
+ await page.evaluate(()=>window.finishPendingHistoryRead());
+ await expect(panel.getByRole('button',{name:'Apply previewed import',exact:true})).toHaveCount(0);
+ expect(await readDb(page)).toEqual(original);
+ await upload('current.json');
+ await expect(panel.getByRole('button',{name:'Apply previewed import',exact:true})).toBeVisible();
+});

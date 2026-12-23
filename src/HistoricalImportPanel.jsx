@@ -1,10 +1,33 @@
-import React,{useMemo,useState} from 'react';
+import React,{useMemo,useState,useRef,useEffect} from 'react';
 import CalorieSection from './CalorieSection';
 import {normalizeHistoricalImport,mergeHistoricalImport} from './historicalImport';
 export default function HistoricalImportPanel({db,patch,profileId,profileName}){
  const [incoming,setIncoming]=useState(null),[mode,setMode]=useState('merge'),[removeMissing,setRemoveMissing]=useState(false),[includeLegacy,setIncludeLegacy]=useState(false),[message,setMessage]=useState('');
+ const readVersion=useRef(0);
+ useEffect(()=>{
+  readVersion.current++;
+  setIncoming(null);setMode('merge');setRemoveMissing(false);setIncludeLegacy(false);setMessage('');
+  return ()=>{readVersion.current++;};
+ },[profileId]);
+ const cancel=()=>{readVersion.current++;setIncoming(null);setMessage('');};
  const preview=useMemo(()=>{if(!incoming)return null;try{return mergeHistoricalImport(db,incoming,{mode,removeMissing,includeLegacy});}catch(e){return {error:e.message};}},[db,incoming,mode,removeMissing,includeLegacy]);
- const read=async event=>{try{const file=event.target.files?.[0];if(!file)return;if(file.size>5000000)throw Error('File exceeds the 5 MB historical-import limit.');setIncoming(normalizeHistoricalImport(JSON.parse(await file.text())));setMessage('');}catch(e){setIncoming(null);setMessage('Import failed: '+e.message);}finally{event.target.value='';}};
+ const read=async event=>{
+  const input=event.currentTarget,file=input.files?.[0];
+  if(!file)return;
+  const version=++readVersion.current;
+  setIncoming(null);setMessage('');
+  try{
+   if(file.size>5000000)throw Error('File exceeds the 5 MB historical-import limit.');
+   const content=await file.text();
+   if(version!==readVersion.current)return;
+   setIncoming(normalizeHistoricalImport(JSON.parse(content)));
+  }catch(error){
+   if(version!==readVersion.current)return;
+   setIncoming(null);setMessage('Import failed: '+error.message);
+  }finally{
+   if(version===readVersion.current)input.value='';
+  }
+ };
  const apply=()=>{try{
   if(!incoming)return;
   if(!confirm(mode==='correct'?'Apply the previewed corrections/removals? Existing imported values may be replaced. A recovery copy will be saved first.':'Merge the previewed historical records into '+profileName+'? Existing records take precedence.'))return;
@@ -21,7 +44,7 @@ export default function HistoricalImportPanel({db,patch,profileId,profileName}){
  <p role="status">{preview.changes.length} proposed changes · {preview.counts.skippedExistingExercises} existing exercises kept · {preview.counts.skippedExistingWeights} weigh-ins kept</p>
  <div className="history">{preview.changes.slice(0,40).map((change,i)=><div key={i}>{change.date} · {change.action} · {change.detail}</div>)}</div>
  {preview.changes.length>40&&<p className="muted">Showing the first 40 changes of {preview.changes.length}.</p>}
- <div className="actions"><button className="primary" onClick={apply}>Apply previewed import</button><button className="secondary" onClick={()=>setIncoming(null)}>Cancel import</button></div>
+ <div className="actions"><button className="primary" onClick={apply}>Apply previewed import</button><button className="secondary" onClick={cancel}>Cancel import</button></div>
  </div>}
  {message&&<p role="status" className={message.startsWith('Import failed')?'error':'muted'}>{message}</p>}
  </CalorieSection>;
