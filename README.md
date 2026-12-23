@@ -15,7 +15,7 @@ This README is the product manual and the handoff for a fresh AI development con
 | Source reviewed through | `984791e` plus supersets and drop sets in this release |
 | Release work | Train pairs existing exercises or adds two exercises as a superset and supports drop rows with their own weight, reps and RPE. |
 | Date | December 22, 2026, America/Los_Angeles |
-| Validation | Supersets passed 165 unit/integration tests, 126 browser tests and the build before drop sets were added. The combined release passed 166 unit/integration tests, 127 Chromium browser tests and the production build locally. Browser tests used synthetic data, a loopback Vite host and compatible headless Chromium. |
+| Validation | Supersets passed 165 unit/integration tests, 126 browser tests and the build before drop sets were added. The combined release passed 167 unit/integration tests and the production build locally, with 127 browser tests passing before the final superset concurrency guard. The complete browser gate also runs in GitHub Actions for the final commit. Browser tests used synthetic data, a loopback Vite host and compatible headless Chromium. |
 
 The source baseline identifies code actually reviewed and tested. Documentation-only or merge commits may be newer. Fetch current `main`, inspect commits since that baseline, and check open PRs before changing anything. Current source governs implemented behavior; the latest explicit user instruction governs desired behavior.
 
@@ -74,7 +74,7 @@ Source access is still required for edits. Current workouts, foods, goals and pr
 
 ### Train
 
-- **Session overview → Supersets** pairs two existing exercises or adds two exercises together. Each card shows its superset and partner. Pairing puts the second exercise beside the first and keeps each exercise’s sets, weights, RPE and notes. Unpairing retains both exercises. Removing either member dissolves the pair. Pairing applies to the dated session.
+- **Session overview → Supersets** pairs two existing exercises or adds two exercises together. Each card shows its superset and partner. Pairing puts the second exercise beside the first and keeps each exercise’s sets, weights, RPE and notes. Unpairing retains both exercises. Removing either member dissolves the pair. Pairing applies to the dated session. Simultaneous superset edits on two devices require a choice through the existing cloud conflict and recovery controls.
 
 - Removing an active-session exercise always checkpoints its sets. If future-template permission is on but the row was removed/renamed or is ambiguous, the logger explains the failed link and offers an explicit **Remove from this session only** fallback. It never guesses which template row to remove. Failed recovery/persistence patches remain visible instead of being treated as successful edits.
 

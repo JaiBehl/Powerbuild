@@ -37,3 +37,23 @@ test('adding a superset is atomic and uses independent saved exercise defaults',
  assert.notEqual(added[0].sets,added[1].sets);
  assert.doesNotThrow(()=>validateProfileDb(next));
 });
+
+test('concurrent superset edits require a choice while unrelated device changes still merge',async()=>{
+ const {mergeCloudSnapshots,validCloudSnapshot}=await import('../../src/syncMerge.js');
+ const session=makeSession();
+ const db=makeDb({sessions:[session]});
+ const wrap=value=>({profileState:{profiles:[{id:'test',name:'Synthetic'}]},profileData:{test:value}});
+ const [first,second,third]=session.exercises;
+ const local=pairSessionExercises(db,session.id,first.id,second.id);
+ const remote=pairSessionExercises(db,session.id,first.id,third.id);
+ const conflict=mergeCloudSnapshots(wrap(db),wrap(local),wrap(remote));
+ assert.ok(conflict.conflicts.some(path=>path.endsWith('.supersets')));
+ assert.equal(validCloudSnapshot(conflict.snapshot),true);
+ const unrelated=structuredClone(db);
+ unrelated.weights.push({date:'2026-10-30',weight:180});
+ const merged=mergeCloudSnapshots(wrap(db),wrap(local),wrap(unrelated));
+ assert.deepEqual(merged.conflicts,[]);
+ assert.equal(validCloudSnapshot(merged.snapshot),true);
+ assert.equal(merged.snapshot.profileData.test.sessions[0].supersets.length,1);
+ assert.equal(merged.snapshot.profileData.test.weights.length,1);
+});
