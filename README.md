@@ -12,10 +12,10 @@ This README is the product manual and the handoff for a fresh AI development con
 | Site | [powerbuild-flexible-goals.vercel.app](https://powerbuild-flexible-goals.vercel.app) |
 | Hosting | Existing Vercel project `powerbuild-flexible-goals`, team/dashboard slug `power-build` |
 | Backend | Supabase project `zgbldcmahkokmkfqeljh`; Auth and the account-snapshot table/RPC described below |
-| Source reviewed through | `c92d84f` plus historical import validation in this release |
-| Release work | Historical workout imports check normalized sets against the same validation used for profile backups and cloud snapshots. |
+| Source reviewed through | `984791e` plus supersets and drop sets in this release |
+| Release work | Train pairs existing exercises or adds two exercises as a superset and supports drop rows with their own weight, reps and RPE. |
 | Date | December 22, 2026, America/Los_Angeles |
-| Validation | Local verification passed 163 unit/integration tests, 124 Playwright Chromium tests and the production build. The import regression uses synthetic data and verifies rejection before saving, then successful import and reload after correction. Browser tests used a loopback Vite host and compatible headless Chromium. The [isometric sets main gate](https://github.com/JaiBehl/Powerbuild/actions/runs/50953327414) passed regression and production smoke. |
+| Validation | Supersets passed 165 unit/integration tests, 126 browser tests and the build before drop sets were added. The combined release passed 166 unit/integration tests, 127 Chromium browser tests and the production build locally. Browser tests used synthetic data, a loopback Vite host and compatible headless Chromium. |
 
 The source baseline identifies code actually reviewed and tested. Documentation-only or merge commits may be newer. Fetch current `main`, inspect commits since that baseline, and check open PRs before changing anything. Current source governs implemented behavior; the latest explicit user instruction governs desired behavior.
 
@@ -74,11 +74,14 @@ Source access is still required for edits. Current workouts, foods, goals and pr
 
 ### Train
 
+- **Session overview → Supersets** pairs two existing exercises or adds two exercises together. Each card shows its superset and partner. Pairing puts the second exercise beside the first and keeps each exercise’s sets, weights, RPE and notes. Unpairing retains both exercises. Removing either member dissolves the pair. Pairing applies to the dated session.
+
 - Removing an active-session exercise always checkpoints its sets. If future-template permission is on but the row was removed/renamed or is ambiguous, the logger explains the failed link and offers an explicit **Remove from this session only** fallback. It never guesses which template row to remove. Failed recovery/persistence patches remain visible instead of being treated as successful edits.
 
 - Date picker, previous/next day and Today; scheduled-workout/rest label. Date is shared with Progress and nutrition.
 - Start the scheduled workout or any active saved workout manually, including on rest days. The model is one session per date.
-- Use the **Type** selector on any set to switch between **Reps** and **Hold** (isometric hold). A hold takes time in seconds, including fractional seconds, and optional weight and RPE. Switching retains both entered measurements and the same weight, RPE and Top/Backoff tag. Each set can have a different type, and new sets start in Reps mode.
+- Use the **Type** selector on any set to switch between **Reps**, **Hold** and **Drop** (isometric hold). A hold takes time in seconds, including fractional seconds, and optional weight and RPE. Switching retains both entered measurements and the same weight, RPE and Top/Backoff tag. Each set can have a different type, and new sets start in Reps mode.
+- Choose **Drop** on an existing row, or use **Drop +** in the exercise controls to add a weight-reduction stage. Log each reduction on a separate Drop row with its own weight, reps and optional RPE. Each valid row counts as a completed set and contributes its recorded load × reps to volume. Drop rows use the existing rep-record and strength-estimate rules. Previous performance and the CSV identify the Drop type.
 - A new rep set counts as completed with a nonnegative weight and a positive whole rep count. A hold counts with a positive duration. RPE is optional for both. Blank or zero measurements can be saved for later. Negative and non-finite edits are ignored. The overview shows completed/total sets and volume from completed rep sets.
 - Add any exercise; edit name, rep range or effort; remove an exercise. If adding fails, the name remains available for retry. By default these affect only this session. The explicit future-template checkbox applies only the exercise fields changed in that edit to the matching template. Saving an unchanged draft leaves both the session and the template intact. Extras added to this session only stay unlinked even when their name matches a template exercise. Legacy name matching also refuses a template row already linked to another exercise in the session. Ambiguous older links are rejected instead of changing the wrong exercise.
 - New unsaved exercises start at three sets, 8–12 reps, RPE 8–9; choosing a saved exercise uses its defaults. Individual set-count changes affect the session, not the future template.
@@ -157,7 +160,7 @@ Exact rep/effort prescriptions live in `src/data.js`; profiles can override temp
 
 - Sidebar profile create/switch/rename; names are nonblank and case-insensitively unique. Only inactive profiles can be deleted, and the last profile cannot be deleted. New profiles have separate empty logs/goals/saved programs and seed their own workout/exercise libraries from cloned templates.
 - Profiles are local data partitions, not separate password-protected accounts. When signed in, all profiles sync to that account. Sign-out keeps local caches.
-- Export profile backup is the active DB as `powerbuild-<name>-backup.json`; import validates it and replaces only that profile after confirmation and a recovery copy. If the active profile changes during the read, the import stops before confirmation. Select the file again in the intended profile. Duplicate workout IDs are rejected because edits use those IDs to identify a workout. Older backups with omitted IDs retain their existing compatibility. CSV exports every workout set in the selected weight unit. The `Set mode` and `Duration (seconds)` columns describe holds, and their `Reps` cell is empty. The existing `Set type` column still contains the Top/Backoff tag.
+- Export profile backup is the active DB as `powerbuild-<name>-backup.json`; import validates it and replaces only that profile after confirmation and a recovery copy. If the active profile changes during the read, the import stops before confirmation. Select the file again in the intended profile. Duplicate workout IDs are rejected because edits use those IDs to identify a workout. Older backups with omitted IDs retain their existing compatibility. CSV exports every workout set in the selected weight unit. The `Set mode` and `Duration (seconds)` columns describe holds, and their `Reps` cell is empty. The existing `Set type` column still contains the Top/Backoff tag. The `Superset` column contains the pair ID for both member exercises, and Drop rows carry `Drop set` in `Set mode`.
 - Structural deletions and explicit replacements/reset/import create a recovery copy first. If a recovery copy cannot be saved, replacement is blocked. Ordinary persistence failures display an error while in-memory edits remain exportable.
 - Undo last change is available after a checkpointed change while no later data change has intervened. Later changes invalidate the immediate undo rather than silently discarding newer work; saved recovery versions remain in Settings.
 - Recovery copies can be saved manually, downloaded and restored. All-profile export/import round-trips the profile list and databases; it also accepts account-copy JSON downloaded from Cloud Sync. Validate every listed profile and require distinct, nonblank profile IDs before restore; duplicate IDs cannot represent independent data partitions. Null or missing profile entries are rejected as invalid backups. All-profile restore checkpoints the workspace as it exists when the restore is confirmed, even if the selected profile changed during the file read.
@@ -284,9 +287,9 @@ First-device migration: export backups on the device with existing data, sign in
 | `settings` | Split mode/start, starting/target weights, weight/strength deadlines, profile-wide `weightGoalEnabled` (legacy default on), units, weekdays, rotation/offset or fixed assignments; weights lb |
 | `strengthGoals` | `[{id, exercise, targetWeight, deadline}]` |
 | `exerciseAliases` | Normalized logged name → canonical display name; identity overrides permit opting out |
-| `sessions` | `[{id, date, type, workoutId?, notes, finished?, exercises}]`; legacy finished flag is preserved but unused; type/exercises remain dated snapshots |
+| `sessions` | `[{id, date, type, workoutId?, notes, finished?, exercises}]`; legacy finished flag is preserved but unused; type/exercises remain dated snapshots; optional `supersets` link two exercise IDs within the session |
 | `exercises[]` | `{id, templateId?, libraryExerciseId?, name, range, target, kind, resistance?, notes?, sets}` plus optional import provenance; `templateId: null` marks a session-only addition, and an omitted link allows unique legacy name matching |
-| `sets[]` | `{setType?, weight, reps, durationSeconds?, rpe, done?, tag}`. `setType` is `reps` or `isometric`. Legacy rows omit `setType` and use `done`. Holds use `durationSeconds`, and saved reps are restored if the row is switched back. Weight is external or added load. Blank values may be `''` and entered values can be strings. |
+| `sets[]` | `{setType?, weight, reps, durationSeconds?, rpe, done?, tag}`. `setType` is `reps`, `isometric` or `drop`. Legacy rows omit `setType` and use `done`. Holds use `durationSeconds`, and saved reps are restored if the row is switched back. Weight is external or added load. Blank values may be `''` and entered values can be strings. |
 | `weights` | `[{date, weight, id?, sourceImportId?}]`, canonical lb |
 | `calories` | `[{date, items, cardio, plan}]` |
 | `plan` | `{calorieSettings, goal:{startWeight,targetWeight,weightDeadline}}`, snapshot for that date |
@@ -350,6 +353,8 @@ Preview comes before applying. Imported workout IDs must be unique across dates,
 Explicit correction updates records owned by the same import ID. Optional removal cleans records missing from that batch while preserving unrelated/manual data by default. A separate older-marker opt-in allows correction of legacy sessions without per-record provenance; review it because manual edits on those dates may be affected. Untracked older missing weigh-ins remain retained. Keep import IDs stable. Corrections and notes repeat without duplication, and every application checkpoints the current profile first.
 
 ## Source map
+
+Superset controls and atomic session operations live in `src/SupersetControls.jsx` and `src/supersets.js`. Session `supersets` entries store an ID and two exercise IDs and are included in JSON backups and cloud snapshots.
 
 | File | Responsibility |
 | --- | --- |

@@ -19,6 +19,18 @@ export function validateProfileDb(value){
  for(const session of value.sessions){
   if(!session||!isISODate(session.date))throw Error('A workout date is invalid.');
   array(session.exercises,'Workout exercises');
+  if(session.supersets!==undefined){
+   array(session.supersets,'Supersets');
+   const groups=new Set(),paired=new Set();
+   for(const group of session.supersets){
+    if(!group||typeof group.id!=='string'||!group.id||groups.has(group.id)||!Array.isArray(group.exerciseIds)||group.exerciseIds.length!==2)throw Error('A superset is invalid.');
+    groups.add(group.id);
+    for(const id of group.exerciseIds){
+     if(typeof id!=='string'||paired.has(id)||session.exercises.filter(exercise=>exercise.id===id).length!==1)throw Error('Superset exercises must be distinct and belong to this workout.');
+     paired.add(id);
+    }
+   }
+  }
   for(const exercise of session.exercises){
    if(!exercise||typeof exercise.name!=='string')throw Error('Exercise names are invalid.');
    array(exercise.sets,'Exercise sets');

@@ -44,7 +44,7 @@ export function removeSessionExercise(db,sessionId,exerciseId,updateFuture=false
  if(!exercise)throw Error('Exercise no longer exists.');
  let templates=db.templates,next=db;
  if(updateFuture){templates=normalizeTemplates(db.templates);const type=sessionTemplateName(db,session),list=templates[type]||[];const index=targetTemplate(list,exercise,session.exercises);templates={...templates,[type]:list.filter((_,i)=>i!==index)};next=replaceWorkoutRows({...db,templates:normalizeTemplates(db.templates)},type,templates[type]);}
- return {...next,templates,sessions:db.sessions.map(s=>s.id!==sessionId?s:{...s,exercises:s.exercises.filter(e=>e.id!==exerciseId)})};
+ return {...next,templates,sessions:db.sessions.map(s=>s.id!==sessionId?s:{...s,exercises:s.exercises.filter(e=>e.id!==exerciseId),...(s.supersets?{supersets:s.supersets.filter(group=>!group.exerciseIds.includes(exerciseId))}:{})})};
 }
 export function addSessionExercise(db,sessionId,name,updateFuture=false,definition=null){
  const session=db.sessions.find(s=>s.id===sessionId);if(!session||!name.trim())return db;

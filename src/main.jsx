@@ -1,3 +1,4 @@
+import {sessionSupersets} from './supersets';
 import ExerciseLibrary from './ExerciseLibrary';
 import WorkoutLibrary from './WorkoutLibrary';
 import {normalizeProgram,activeWorkoutNames} from './programLibrary';
@@ -252,7 +253,7 @@ function App(){
   const exportJson=()=>download(`powerbuild-${safeProfileName}-backup.json`,JSON.stringify(db,null,2),'application/json');
   const exportCsv=()=>{
     const unit=unitName(db.settings.units);
-    const rows=[['Date','Workout','Exercise','Set',`Weight (${unit})`,'Reps','RPE','Set type','Completed','Resistance','Load basis','Set mode','Duration (seconds)']];
+    const rows=[['Date','Workout','Exercise','Set',`Weight (${unit})`,'Reps','RPE','Set type','Completed','Resistance','Load basis','Set mode','Duration (seconds)','Superset']];
     for(const session of db.sessions)for(const exercise of session.exercises)exercise.sets.forEach((set,i)=>{
       const hold=isIsometricSet(set);
       const resistance=exercise.resistance||'external';
@@ -260,7 +261,8 @@ function App(){
         session.date,session.type,exercise.name,i+1,toDisplayWeight(set.weight,unit,2),
         hold?'':set.reps,set.rpe,set.tag,isSetComplete(set),resistance,
         resistance==='bodyweight'?'Added weight':'External load',
-        hold?'Isometric hold':'Reps',hold?set.durationSeconds:'',
+        hold?'Isometric hold':set.setType==='drop'?'Drop set':'Reps',hold?set.durationSeconds:'',
+        sessionSupersets(session).find(group=>group.exerciseIds.includes(exercise.id))?.id||'',
       ]);
     });
     download(`powerbuild-${safeProfileName}-sets.csv`,rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'),'text/csv');

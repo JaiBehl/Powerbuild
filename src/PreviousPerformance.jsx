@@ -12,7 +12,7 @@ function setLabel(set,units){
   const loaded=set.resistance==='bodyweight'||Number(set.weight)>0;
   return (loaded?weight+' · ':'')+set.durationSeconds+' s hold'+effort;
  }
- return weight+' × '+set.reps+effort;
+ return weight+' × '+set.reps+effort+(set.setType==='drop'?' · Drop':'');
 }
 function shortDate(date){
  const parts=String(date||'').split('-');

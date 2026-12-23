@@ -1,4 +1,4 @@
-export const setTypes={reps:'Reps',isometric:'Hold'};
+export const setTypes={reps:'Reps',isometric:'Hold',drop:'Drop'};
 export const isIsometricSet=set=>set.setType==='isometric';
 
 export function createWorkoutSet(weight='',tag=''){
