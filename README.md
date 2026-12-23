@@ -12,10 +12,10 @@ This README is the product manual and the handoff for a fresh AI development con
 | Site | [powerbuild-flexible-goals.vercel.app](https://powerbuild-flexible-goals.vercel.app) |
 | Hosting | Existing Vercel project `powerbuild-flexible-goals`, team/dashboard slug `power-build` |
 | Backend | Supabase project `zgbldcmahkokmkfqeljh`; Auth and the account-snapshot table/RPC described below |
-| Source reviewed through | `984791e` plus supersets and drop sets in this release |
-| Release work | Train pairs existing exercises or adds two exercises as a superset and supports drop rows with their own weight, reps and RPE. |
-| Date | December 22, 2026, America/Los_Angeles |
-| Validation | Supersets passed 165 unit/integration tests, 126 browser tests and the build before drop sets were added. The combined release passed 167 unit/integration tests and the production build locally, with 127 browser tests passing before the final superset concurrency guard. The complete browser gate also runs in GitHub Actions for the final commit. Browser tests used synthetic data, a loopback Vite host and compatible headless Chromium. |
+| Source reviewed through | `f0a616d` plus historical file-read ordering in this release |
+| Release work | Historical import previews follow the latest selected file and discard obsolete file-read results. |
+| Date | December 23, 2026, America/Los_Angeles |
+| Validation | The latest-file regression reproduced the stale preview before the fix. Local checks passed 167 unit/integration tests, 129 Chromium browser tests and the production build. The new browser cases cover out-of-order reads, cancellation and applying the intended batch. Tests use synthetic records and a compatible local Chromium. |
 
 The source baseline identifies code actually reviewed and tested. Documentation-only or merge commits may be newer. Fetch current `main`, inspect commits since that baseline, and check open PRs before changing anything. Current source governs implemented behavior; the latest explicit user instruction governs desired behavior.
 
@@ -80,7 +80,7 @@ Source access is still required for edits. Current workouts, foods, goals and pr
 
 - Date picker, previous/next day and Today; scheduled-workout/rest label. Date is shared with Progress and nutrition.
 - Start the scheduled workout or any active saved workout manually, including on rest days. The model is one session per date.
-- Use the **Type** selector on any set to switch between **Reps**, **Hold** and **Drop** (isometric hold). A hold takes time in seconds, including fractional seconds, and optional weight and RPE. Switching retains both entered measurements and the same weight, RPE and Top/Backoff tag. Each set can have a different type, and new sets start in Reps mode.
+- Use the **Type** selector on any set to switch between **Reps**, **Hold** (isometric hold) and **Drop**. A hold takes time in seconds, including fractional seconds, and optional weight and RPE. Switching retains both entered measurements and the same weight, RPE and Top/Backoff tag. Each set can have a different type, and new sets start in Reps mode.
 - Choose **Drop** on an existing row, or use **Drop +** in the exercise controls to add a weight-reduction stage. Log each reduction on a separate Drop row with its own weight, reps and optional RPE. Each valid row counts as a completed set and contributes its recorded load × reps to volume. Drop rows use the existing rep-record and strength-estimate rules. Previous performance and the CSV identify the Drop type.
 - A new rep set counts as completed with a nonnegative weight and a positive whole rep count. A hold counts with a positive duration. RPE is optional for both. Blank or zero measurements can be saved for later. Negative and non-finite edits are ignored. The overview shows completed/total sets and volume from completed rep sets.
 - Add any exercise; edit name, rep range or effort; remove an exercise. If adding fails, the name remains available for retry. By default these affect only this session. The explicit future-template checkbox applies only the exercise fields changed in that edit to the matching template. Saving an unchanged draft leaves both the session and the template intact. Extras added to this session only stay unlinked even when their name matches a template exercise. Legacy name matching also refuses a template row already linked to another exercise in the session. Ambiguous older links are rejected instead of changing the wrong exercise.
@@ -348,6 +348,8 @@ Optional set RPE follows the profile-backup contract: omitted, null and empty va
 
 The preview also validates the normalized batch against the profile-backup contract. Malformed set types, hold durations and exercise resistance fields are rejected before anything is saved. A corrected file can be uploaded again.
 
+When selecting multiple historical files in succession, only the latest selection can produce a preview or error. Cancelling a preview, changing the active profile or leaving Settings invalidates pending reads. Selecting a new file clears the prior preview while it loads.
+
 Preview comes before applying. Imported workout IDs must be unique across dates, including IDs generated for records that omit them. A merge that would reuse an existing workout ID on a different date is rejected before data is applied; a matching date retains its existing workout identity. Preview failures show an error and allow a corrected file to be uploaded without changing profile data. Default merge adds missing dates/exercises/weights, preserves existing same-name/ID exercises and same-day weights, and keeps original notes/import markers. It is repeat-safe and does not merge additional sets into an existing same-name exercise.
 
 Explicit correction updates records owned by the same import ID. Optional removal cleans records missing from that batch while preserving unrelated/manual data by default. A separate older-marker opt-in allows correction of legacy sessions without per-record provenance; review it because manual edits on those dates may be affected. Untracked older missing weigh-ins remain retained. Keep import IDs stable. Corrections and notes repeat without duplication, and every application checkpoints the current profile first.
@@ -382,7 +384,7 @@ Superset controls and atomic session operations live in `src/SupersetControls.js
 | `src/SettingsTab.jsx` | Defaults, units, split start-date validation, optional goals and backup/recovery controls |
 | `src/ProfileSwitcher.jsx`, `src/profiles.js` | Profile UI, keys, loading/saving and reverse-order all-profile write rollback under quota |
 | `src/cloudSync.jsx`, `src/syncMerge.js`, `src/accountSyncStorage.js` | Auth, revision syncing, three-way merge, retry, IndexedDB account recovery and snapshot validation with distinct nonblank profile IDs |
-| `src/historicalImport.js`, `src/HistoricalImportPanel.jsx` | Historical validation and normalization, normalized-batch checks against the backup contract, workout ID guards, safe preview errors, merge/correction/removal |
+| `src/historicalImport.js`, `src/HistoricalImportPanel.jsx` | Historical validation and normalization, normalized-batch checks against the backup contract, workout ID guards, safe preview errors, latest-file read ordering and cancellation, merge/correction/removal |
 | `src/recovery.js`, `src/RecoveryPanel.jsx`, `src/backupSafety.js` | Bounded snapshots, recovery UI, deletion detection and backup validation including duplicate workout IDs |
 | `src/CalorieSection.jsx`, `src/panelScope.js`, `src/panelState.js` | Shared mounted collapsible cards and device preference persistence |
 | `src/units.js` | Canonical lb and macro-rate conversions |
