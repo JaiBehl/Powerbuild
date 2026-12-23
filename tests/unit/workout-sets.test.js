@@ -50,3 +50,19 @@ test('profile backups and cloud snapshots preserve hold duration and validate in
  set.setType='unknown';
  assert.throws(()=>validateProfileDb(backup),/Workout set type/);
 });
+
+test('drop rows retain their own effort and participate in rep volume and records after backup restore',()=>{
+ const session=makeSession();
+ session.exercises[0].sets=[
+  {setType:'reps',weight:100,reps:8,rpe:8},
+  {setType:'drop',weight:75,reps:10,rpe:9},
+  {setType:'drop',weight:50,reps:12,rpe:10},
+ ];
+ const db=validateProfileDb(JSON.parse(JSON.stringify(makeDb({sessions:[session]}))));
+ assert.equal(weeklySummary(db,DAY).sets,3);
+ assert.equal(weeklySummary(db,DAY).volume,2150);
+ assert.equal(personalRecords(db,session.exercises[0].name,DAY).all.repPRs[10].value,75);
+ const previous=previousPerformance(db,session.exercises[0].name,'2026-10-31');
+ assert.equal(previous.sets[1].setType,'drop');
+ assert.equal(previous.sets[1].rpe,9);
+});

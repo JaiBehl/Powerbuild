@@ -1,3 +1,5 @@
+import SupersetControls from './SupersetControls';
+import {sessionSupersets} from './supersets';
 import {defaultEffortTarget,displayEffortTarget} from './effortTarget.js';
 import ResistanceFields from './ResistanceFields';
 import {isBodyweight} from './resistance';
@@ -31,6 +33,14 @@ export default function TrainTab({db,patch,date,setDate,scheduled,session,update
   const [removalFallback,setRemovalFallback]=useState(null);
   useEffect(()=>{setUpdateFuture(false);setExerciseError('');setEditingExerciseId(null);setExerciseDraft(null);setRemovalFallback(null);},[session?.id]);
   const units=unitName(db.settings.units),available=activeWorkoutNames(db),selectedManual=available.includes(manualType)?manualType:available[0]||'';
+  const supersets=session?sessionSupersets(session):[];
+  const supersetDescription=exercise=>{
+    const index=supersets.findIndex(group=>group.exerciseIds.includes(exercise.id));
+    if(index<0)return exercise.range+' reps';
+    const group=supersets[index];
+    const partner=session.exercises.find(value=>value.id===group.exerciseIds.find(id=>id!==exercise.id));
+    return 'Superset '+String.fromCharCode(65+index)+(group.exerciseIds.indexOf(exercise.id)+1)+' · '+partner.name+' · '+exercise.range+' reps';
+  };
   const allSets=session?.exercises.flatMap(e=>e.sets)||[];
   const completedSets=allSets.filter(isSetComplete);
   const completed=completedSets.length;
@@ -102,8 +112,9 @@ export default function TrainTab({db,patch,date,setDate,scheduled,session,update
       <p className="muted">Off: exercise edits and order changes affect this session only. On: also update the matching {session.type} template; existing workout logs stay unchanged.</p>
       {exerciseError&&<p className="error" role="alert">{exerciseError}</p>}{removalFallback&&<div className="actions"><p className="muted">The future template could not be updated. You can still remove {removalFallback.name} from this session.</p><button className="secondary" onClick={()=>{if(changeExercise(value=>removeSessionExercise(value,session.id,removalFallback.id,false),{checkpoint:'Before removing unlinked session exercise'}))setRemovalFallback(null);}}>Remove from this session only</button><button className="textbtn" onClick={()=>{setRemovalFallback(null);setExerciseError('');}}>Cancel removal</button></div>}
       <p className="muted">Rep sets count once weight and reps are entered. Holds count once hold time is entered. Volume uses logged weight × reps.</p><p className="muted">Log actual effort as RPE. For rep sets, 10 = no reps left, 9 = about 1, 8 = about 2, 7 = about 3.</p>
+      <SupersetControls key={session.id} db={db} session={session} changeExercise={changeExercise}/>
       </CalorieSection>
-      {session.exercises.map((e,ei)=><CalorieSection key={e.id??ei} collapseKey={'exercise:'+(e.templateId||e.id||e.name)} title={e.name} description={e.range+' reps'+(e.target?' · '+displayEffortTarget(e.target):'')} summary={e.sets.filter(isSetComplete).length+' / '+e.sets.length+' sets'} className="train-exercise-section" headerActions={<div className="train-order-controls" role="group" aria-label={'Reorder '+e.name}><button type="button" className="iconbtn subtle" title="Move exercise up" aria-label={'Move '+e.name+' up'} disabled={ei===0} onClick={()=>moveExercise(e.id,-1)}><ArrowUp size={16}/></button><button type="button" className="iconbtn subtle" title="Move exercise down" aria-label={'Move '+e.name+' down'} disabled={ei===session.exercises.length-1} onClick={()=>moveExercise(e.id,1)}><ArrowDown size={16}/></button></div>}><div className="exhead"><span className="muted">Exercise controls</span><div className="exactions"><button className="iconbtn subtle" title="Add a set" onClick={()=>editEx(ei,x=>({...x,sets:[...x.sets,createWorkoutSet(isBodyweight(x)?0:'')]}))}><Plus size={18}/></button><button className="iconbtn subtle" title="Edit exercise" onClick={()=>editExercise(ei)}><Pencil size={15}/></button><button className="iconbtn subtle" title="Remove exercise" onClick={()=>removeExercise(ei)}><Trash2 size={15}/></button></div></div>
+      {session.exercises.map((e,ei)=><CalorieSection key={e.id??ei} collapseKey={'exercise:'+(e.templateId||e.id||e.name)} title={e.name} description={supersetDescription(e)+(e.target?' · '+displayEffortTarget(e.target):'')} summary={e.sets.filter(isSetComplete).length+' / '+e.sets.length+' sets'} className="train-exercise-section" headerActions={<div className="train-order-controls" role="group" aria-label={'Reorder '+e.name}><button type="button" className="iconbtn subtle" title="Move exercise up" aria-label={'Move '+e.name+' up'} disabled={ei===0} onClick={()=>moveExercise(e.id,-1)}><ArrowUp size={16}/></button><button type="button" className="iconbtn subtle" title="Move exercise down" aria-label={'Move '+e.name+' down'} disabled={ei===session.exercises.length-1} onClick={()=>moveExercise(e.id,1)}><ArrowDown size={16}/></button></div>}><div className="exhead"><span className="muted">Exercise controls</span><div className="exactions"><button type="button" className="textbtn" title="Add drop set" onClick={()=>editEx(ei,x=>({...x,sets:[...x.sets,{...createWorkoutSet(isBodyweight(x)?0:''),setType:'drop'}]}))}>Drop +</button><button className="iconbtn subtle" title="Add a set" onClick={()=>editEx(ei,x=>({...x,sets:[...x.sets,createWorkoutSet(isBodyweight(x)?0:'')]}))}><Plus size={18}/></button><button className="iconbtn subtle" title="Edit exercise" onClick={()=>editExercise(ei)}><Pencil size={15}/></button><button className="iconbtn subtle" title="Remove exercise" onClick={()=>removeExercise(ei)}><Trash2 size={15}/></button></div></div>
       {editingExerciseId===e.id&&exerciseDraft&&<div ref={inlineEditorRef} className="inline-exercise-editor">
         <div className="between"><strong>Edit exercise</strong><span className="muted">Changes are saved only when you select Save.</span></div>
         <div className="formgrid">
@@ -136,7 +147,7 @@ export default function TrainTab({db,patch,date,setDate,scheduled,session,update
             <input type="number" min="0" step={units==='kg'?'0.5':'2.5'} aria-label={(bodyweight?'Added weight':'Weight')+' set '+number+' ('+units+')'} placeholder={bodyweight?'0':'—'} value={toDisplayWeight(set.weight,units,1)} onChange={ev=>setCell(ei,si,'weight',fromDisplayWeight(ev.target.value,units))}/>
             <input type="number" min="0" step={hold?'any':'1'} aria-label={(hold?'Hold time (seconds)':'Reps')+' set '+number} placeholder={hold?'sec':'—'} value={set[measure]??''} onChange={ev=>setCell(ei,si,measure,ev.target.value)}/>
             <input type="number" min="1" max="10" step="0.5" aria-label={'RPE set '+number} placeholder="—" value={set.rpe??''} onChange={ev=>setCell(ei,si,'rpe',ev.target.value)}/>
-            <select className="set-type-select" data-set-type={set.setType} aria-label={'Set type for set '+number} title="Set type (Reps or isometric hold)" value={set.setType??'reps'} onChange={ev=>editSet(ei,si,{setType:ev.target.value})}>
+            <select className="set-type-select" data-set-type={set.setType} aria-label={'Set type for set '+number} title="Set type (Reps, isometric hold or drop set)" value={set.setType??'reps'} onChange={ev=>editSet(ei,si,{setType:ev.target.value})}>
               {Object.entries(setTypes).map(([type,label])=><option key={type} value={type}>{label}</option>)}
             </select>
             <button className="iconbtn subtle" title="Remove set" onClick={()=>editEx(ei,x=>({...x,sets:x.sets.filter((_,i)=>i!==si)}))}><Trash2 size={15}/></button>

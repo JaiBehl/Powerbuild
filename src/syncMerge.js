@@ -20,6 +20,8 @@ export function mergeCloudSnapshots(base,local,remote){
    }));
   }
   if([b,l,r].every(Array.isArray)){
+   // A superset links multiple exercise IDs and must be chosen as a whole.
+   if(path.endsWith('.supersets')){conflicts.push(path);return l;}
    const arrays=[b,l,r],all=arrays.flat();
    const field=['date','id'].find(k=>all.every(x=>x&&typeof x==='object'&&!Array.isArray(x)&&x[k]!==undefined)&&arrays.every(a=>new Set(a.map(x=>String(x[k]))).size===a.length));
    if(field){
